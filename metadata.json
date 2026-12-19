@@ -1,0 +1,6 @@
+{
+  "name": "Translucent Notify",
+  "description": "Frosted glass blur behind the Android notification shade with custom day/night profiles, wallpaper tinting, and app protection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
