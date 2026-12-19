@@ -5,12 +5,6 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Build
 
-enum class EdgeZone(val label: String) {
-    LEFT("Left"),
-    CENTER("Center"),
-    RIGHT("Right")
-}
-
 object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("shade", Context.MODE_PRIVATE)
     private fun key(base: String, night: Boolean) = if (night) "${base}_n" else base
@@ -76,27 +70,7 @@ object Prefs {
     fun dimQs(c: Context): Int = sp(c).getInt("dimQs", 0).coerceIn(0, 50)
     fun setDimQs(c: Context, v: Int) = sp(c).edit().putInt("dimQs", v.coerceIn(0, 50)).apply()
 
-    // ---- zero-accessibility triggers ----
-
-    /** Optional top-edge swipe handle (OFF by default for zero-overlay compatibility). */
-    fun edgeHandleEnabled(c: Context): Boolean = sp(c).getBoolean("edgeHandle", false)
-    fun setEdgeHandleEnabled(c: Context, v: Boolean) = sp(c).edit().putBoolean("edgeHandle", v).apply()
-
-    fun edgeZone(c: Context): EdgeZone {
-        val raw = sp(c).getString("edgeZone", EdgeZone.CENTER.name)
-        return EdgeZone.entries.firstOrNull { it.name == raw } ?: EdgeZone.CENTER
-    }
-
-    fun setEdgeZone(c: Context, zone: EdgeZone) =
-        sp(c).edit().putString("edgeZone", zone.name).apply()
-
-    fun edgeWidthPct(c: Context): Int = sp(c).getInt("edgeWidthPct", 40).coerceIn(20, 100)
-    fun setEdgeWidthPct(c: Context, v: Int) =
-        sp(c).edit().putInt("edgeWidthPct", v.coerceIn(20, 100)).apply()
-
-    fun edgeHeightDp(c: Context): Int = sp(c).getInt("edgeHeightDp", 24).coerceIn(14, 44)
-    fun setEdgeHeightDp(c: Context, v: Int) =
-        sp(c).edit().putInt("edgeHeightDp", v.coerceIn(14, 44)).apply()
+    // ---- safe zero-overlay trigger ----
 
     /** Optional persistent silent notification that opens Frosted Shade when tapped. */
     fun persistentTriggerNotif(c: Context): Boolean = sp(c).getBoolean("persistentTrigger", false)

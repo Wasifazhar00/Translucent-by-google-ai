@@ -4,13 +4,9 @@
     <string name="tile_label">Frosted Shade</string>
     <string name="widget_label">Frosted Shade</string>
     <string name="widget_state_ready">Tap to open shade</string>
-    <string name="widget_state_edge_on">Edge swipe ON · Tap to open</string>
     <string name="shortcut_open_shade">Open Frosted Shade</string>
-    <string name="shortcut_open_shade_long">Open the frosted glass notification shade</string>
-    <string name="channel_edge_name">Edge swipe handle</string>
+    <string name="shortcut_open_shade_long">Open the frosted glass quick shade</string>
     <string name="channel_shade_trigger_name">Quick shade trigger</string>
-    <string name="edge_notif_title">Top-edge shade handle active</string>
-    <string name="edge_notif_text">Swipe down from the top edge to open Frosted Shade.</string>
     <string name="shade_trigger_title">Frosted Shade</string>
-    <string name="shade_trigger_text">Tap to open your frosted glass notification shade.</string>
+    <string name="shade_trigger_text">Tap to open your frosted glass quick shade.</string>
 </resources>

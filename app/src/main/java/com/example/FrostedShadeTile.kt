@@ -8,13 +8,13 @@ import android.service.quicksettings.TileService
 
 /**
  * Quick Settings tile ("Frosted Shade"). Tapping opens FrostedShadeActivity immediately—
- * zero AccessibilityService and zero persistent overlays required.
+ * zero restricted permissions required.
  */
 class FrostedShadeTile : TileService() {
     override fun onStartListening() {
         val tile = qsTile ?: return
         tile.label = getString(R.string.tile_label)
-        tile.state = if (EdgeHandleService.instance != null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.state = Tile.STATE_INACTIVE
         tile.updateTile()
     }
 

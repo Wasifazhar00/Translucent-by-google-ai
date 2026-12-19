@@ -6,16 +6,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
-import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.EdgeHandleService
-import com.example.EdgeZone
 import com.example.EventLog
 import com.example.Frost
-import com.example.NotificationStore
 import com.example.Prefs
 import com.example.ShadeTriggerController
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,10 +42,6 @@ data class GlassProfileState(
 )
 
 data class GlassStudioUiState(
-    val notificationAccessGranted: Boolean = false,
-    val listenerConnected: Boolean = false,
-    val activeNotificationCount: Int = 0,
-    val canDrawOverlays: Boolean = false,
     val notificationsGranted: Boolean = true,
     val blurMode: BlurSupportMode = BlurSupportMode.UNSUPPORTED_API,
     val editingNight: Boolean = false,
@@ -61,11 +53,6 @@ data class GlassStudioUiState(
     val dimQs: Int = 0,
     val animMs: Int = 160,
     val previewQsOpen: Boolean = false,
-    val edgeHandleEnabled: Boolean = false,
-    val edgeServiceRunning: Boolean = false,
-    val edgeZone: EdgeZone = EdgeZone.CENTER,
-    val edgeWidthPct: Int = 40,
-    val edgeHeightDp: Int = 24,
     val persistentTriggerNotif: Boolean = false,
     val eventLogEntries: List<Pair<Long, String>> = emptyList()
 ) {
@@ -101,26 +88,6 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
     init {
         refreshAll()
         viewModelScope.launch {
-            NotificationStore.connected.collect { connected ->
-                _uiState.update {
-                    it.copy(
-                        listenerConnected = connected,
-                        notificationAccessGranted = NotificationStore.isAccessEnabled(appContext)
-                    )
-                }
-            }
-        }
-        viewModelScope.launch {
-            NotificationStore.notifications.collect { list ->
-                _uiState.update { it.copy(activeNotificationCount = list.size) }
-            }
-        }
-        viewModelScope.launch {
-            ShadeTriggerController.edgeRunning.collect { running ->
-                _uiState.update { it.copy(edgeServiceRunning = running) }
-            }
-        }
-        viewModelScope.launch {
             EventLog.revision.collect {
                 _uiState.update { it.copy(eventLogEntries = EventLog.entries()) }
             }
@@ -154,10 +121,6 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
 
         _uiState.update {
             it.copy(
-                notificationAccessGranted = NotificationStore.isAccessEnabled(appContext),
-                listenerConnected = NotificationStore.connected.value,
-                activeNotificationCount = NotificationStore.notifications.value.size,
-                canDrawOverlays = Settings.canDrawOverlays(appContext),
                 notificationsGranted = notificationsGranted,
                 blurMode = blurMode,
                 autoTheme = Prefs.autoTheme(appContext),
@@ -167,11 +130,6 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
                 blurRadius = Prefs.blur(appContext),
                 dimQs = Prefs.dimQs(appContext),
                 animMs = Prefs.animMs(appContext),
-                edgeHandleEnabled = Prefs.edgeHandleEnabled(appContext),
-                edgeServiceRunning = EdgeHandleService.instance != null,
-                edgeZone = Prefs.edgeZone(appContext),
-                edgeWidthPct = Prefs.edgeWidthPct(appContext),
-                edgeHeightDp = Prefs.edgeHeightDp(appContext),
                 persistentTriggerNotif = Prefs.persistentTriggerNotif(appContext),
                 eventLogEntries = EventLog.entries()
             )
@@ -316,38 +274,6 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun setEdgeHandleEnabled(on: Boolean): Boolean {
-        return if (on) {
-            val started = ShadeTriggerController.startEdgeHandle(appContext)
-            if (started) {
-                _uiState.update { it.copy(edgeHandleEnabled = true) }
-            }
-            started
-        } else {
-            ShadeTriggerController.stopEdgeHandle(appContext)
-            _uiState.update { it.copy(edgeHandleEnabled = false, edgeServiceRunning = false) }
-            true
-        }
-    }
-
-    fun setEdgeZone(zone: EdgeZone) {
-        Prefs.setEdgeZone(appContext, zone)
-        ShadeTriggerController.refreshEdgeHandleLayout(appContext)
-        _uiState.update { it.copy(edgeZone = zone) }
-    }
-
-    fun setEdgeWidthPct(pct: Int) {
-        Prefs.setEdgeWidthPct(appContext, pct)
-        ShadeTriggerController.refreshEdgeHandleLayout(appContext)
-        _uiState.update { it.copy(edgeWidthPct = pct) }
-    }
-
-    fun setEdgeHeightDp(dp: Int) {
-        Prefs.setEdgeHeightDp(appContext, dp)
-        ShadeTriggerController.refreshEdgeHandleLayout(appContext)
-        _uiState.update { it.copy(edgeHeightDp = dp) }
-    }
-
     fun setPersistentTriggerNotif(on: Boolean) {
         ShadeTriggerController.syncPersistentTriggerNotification(appContext, on)
         _uiState.update { it.copy(persistentTriggerNotif = on) }
@@ -356,14 +282,15 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
     fun buildDiagnosticReport(): String {
         val state = _uiState.value
         val sb = StringBuilder()
-        sb.append("Translucent Notify Diagnostic Report\n")
+        sb.append("Translucent Notify Diagnostic Report (Ultra-Clean Build)\n")
         sb.append("sdk=${Build.VERSION.SDK_INT} model=${Build.MANUFACTURER} ${Build.MODEL}\n")
-        sb.append("accessibilityService=NONE (removed)\n")
-        sb.append("notificationAccess=${state.notificationAccessGranted} listenerConnected=${state.listenerConnected} activeNotifs=${state.activeNotificationCount}\n")
+        sb.append("accessibilityService=NONE\n")
+        sb.append("systemAlertWindow=NONE\n")
+        sb.append("foregroundService=NONE\n")
+        sb.append("notificationListener=NONE\n")
         sb.append("blurMode=${state.blurMode} blurRadius=${state.blurRadius}dp animMs=${state.animMs}ms\n")
-        sb.append("edgeHandleEnabled=${state.edgeHandleEnabled} edgeRunning=${state.edgeServiceRunning} overlayGranted=${state.canDrawOverlays} zone=${state.edgeZone}\n")
-        sb.append("persistentTriggerNotif=${state.persistentTriggerNotif}\n\n")
-        sb.append("--- flight recorder (newest last) ---\n")
+        sb.append("persistentTriggerNotif=${state.persistentTriggerNotif} postNotifGranted=${state.notificationsGranted}\n\n")
+        sb.append("--- event log (newest last) ---\n")
         sb.append(EventLog.dump().ifBlank { "(empty)\n" })
         return sb.toString()
     }

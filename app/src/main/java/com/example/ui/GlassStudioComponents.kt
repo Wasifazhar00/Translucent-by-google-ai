@@ -1,8 +1,6 @@
 package com.example.ui
 
 import android.graphics.Color as AndroidColor
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,23 +27,20 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Wallpaper
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,7 +52,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -75,13 +69,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StatusGood
-import com.example.ui.theme.StatusWarn
 import kotlin.math.roundToInt
 
 @Composable
 fun GlassStudioTab(
     uiState: GlassStudioUiState,
-    onOpenNotificationAccess: () -> Unit,
     onOpenFrostedShade: () -> Unit,
     onTestGlass: () -> Unit,
     onSetEditingNight: (Boolean) -> Unit,
@@ -107,8 +99,6 @@ fun GlassStudioTab(
     ) {
         item {
             StudioStatusHeroCard(
-                uiState = uiState,
-                onOpenNotificationAccess = onOpenNotificationAccess,
                 onOpenFrostedShade = onOpenFrostedShade,
                 onTestGlass = onTestGlass
             )
@@ -148,17 +138,9 @@ fun GlassStudioTab(
 
 @Composable
 private fun StudioStatusHeroCard(
-    uiState: GlassStudioUiState,
-    onOpenNotificationAccess: () -> Unit,
     onOpenFrostedShade: () -> Unit,
     onTestGlass: () -> Unit
 ) {
-    val badgeColor by animateColorAsState(
-        targetValue = if (uiState.notificationAccessGranted) StatusGood else StatusWarn,
-        animationSpec = tween(250),
-        label = "statusColor"
-    )
-
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
@@ -199,16 +181,16 @@ private fun StudioStatusHeroCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Frosted glass shade · Zero AccessibilityService",
+                        text = "Ultra-clean frosted glass quick shade",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Surface(
-                    color = badgeColor.copy(alpha = 0.16f),
+                    color = StatusGood.copy(alpha = 0.16f),
                     shape = CircleShape,
-                    modifier = Modifier.border(1.dp, badgeColor.copy(alpha = 0.5f), CircleShape)
+                    modifier = Modifier.border(1.dp, StatusGood.copy(alpha = 0.5f), CircleShape)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -218,19 +200,18 @@ private fun StudioStatusHeroCard(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(badgeColor)
+                                .background(StatusGood)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (uiState.listenerConnected) "READY" else "SETUP",
+                            text = "CLEAN",
                             style = MaterialTheme.typography.labelSmall,
-                            color = badgeColor
+                            color = StatusGood
                         )
                     }
                 }
             }
 
-            // Banking & System Safety pill
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = StatusGood.copy(alpha = 0.11f),
@@ -250,68 +231,10 @@ private fun StudioStatusHeroCard(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "No AccessibilityService is declared or used—banking, wallet, and system apps will never flag this app as dangerous.",
+                        text = "Zero Accessibility, zero Overlay, zero Foreground Service, and zero Notification Listener permissions—safe with banking, wallet, and system apps.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                }
-            }
-
-            // Notification Access Row
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = if (uiState.notificationAccessGranted) {
-                            Icons.Rounded.CheckCircle
-                        } else {
-                            Icons.Rounded.WarningAmber
-                        },
-                        contentDescription = null,
-                        tint = if (uiState.notificationAccessGranted) StatusGood else StatusWarn,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Notification Access",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = when {
-                                uiState.listenerConnected ->
-                                    "Connected · ${uiState.activeNotificationCount} active notification(s)"
-                                uiState.notificationAccessGranted ->
-                                    "Granted · Waiting for listener bind"
-                                else ->
-                                    "Needed so your live notifications appear in the frosted shade"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    FilledTonalButton(
-                        onClick = onOpenNotificationAccess,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .height(40.dp)
-                            .testTag("notification_access_button")
-                    ) {
-                        Text(
-                            text = if (uiState.notificationAccessGranted) "Manage" else "Allow",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
                 }
             }
 
@@ -558,7 +481,7 @@ private fun LiveShadePreviewCard(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Notifications,
+                                        imageVector = Icons.Rounded.Settings,
                                         contentDescription = null,
                                         tint = Color.White,
                                         modifier = Modifier.size(18.dp)
@@ -568,7 +491,7 @@ private fun LiveShadePreviewCard(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Translucent Notify · Now",
+                                    text = "Ultra-Clean Mode",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White
                                 )

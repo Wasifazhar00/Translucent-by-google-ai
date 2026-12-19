@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -78,19 +79,22 @@ fun DiagnosticsTab(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Blur & Listener Diagnostics",
+                            text = "Permission Audit & Blur Status",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
                     Text(
-                        text = "Inspect cross-window blur availability, NotificationListener status, and edge-handle telemetry without any AccessibilityService.",
+                        text = "Confirms all restricted permissions commonly flagged by banking apps and Play Protect are completely absent from this build.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     DiagnosticSummaryRow("AccessibilityService", "None (removed)", StatusGood)
+                    DiagnosticSummaryRow("Overlay (SYSTEM_ALERT_WINDOW)", "None (removed)", StatusGood)
+                    DiagnosticSummaryRow("Foreground Service", "None (removed)", StatusGood)
+                    DiagnosticSummaryRow("Notification Listener", "None (removed)", StatusGood)
                     DiagnosticSummaryRow(
                         "Cross-window blur",
                         when (uiState.blurMode) {
@@ -99,17 +103,6 @@ fun DiagnosticsTab(
                             BlurSupportMode.UNSUPPORTED_API -> "Android 12+ required (tint mode)"
                         },
                         MaterialTheme.colorScheme.primary
-                    )
-                    DiagnosticSummaryRow(
-                        "Notification Listener",
-                        if (uiState.listenerConnected) {
-                            "Connected (${uiState.activeNotificationCount} active)"
-                        } else if (uiState.notificationAccessGranted) {
-                            "Granted (awaiting bind)"
-                        } else {
-                            "Not granted"
-                        },
-                        if (uiState.listenerConnected) StatusGood else MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Button(
@@ -188,7 +181,7 @@ fun DiagnosticsTab(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "No events recorded yet. Open Frosted Shade or toggle a trigger to see live events.",
+                                text = "No events recorded yet. Open Frosted Shade or toggle the quick-open notification to see live events.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(14.dp)
@@ -228,7 +221,7 @@ fun DiagnosticsTab(
 private fun DiagnosticSummaryRow(
     label: String,
     value: String,
-    valueColor: androidx.compose.ui.graphics.Color
+    valueColor: Color
 ) {
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,

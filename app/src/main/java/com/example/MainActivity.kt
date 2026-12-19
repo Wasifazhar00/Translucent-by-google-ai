@@ -4,11 +4,8 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -201,7 +198,6 @@ private fun GlassStudioApp(viewModel: GlassStudioViewModel) {
                     when (currentTab) {
                         StudioTab.STUDIO -> GlassStudioTab(
                             uiState = uiState,
-                            onOpenNotificationAccess = { NotificationStore.openAccessSettings(context) },
                             onOpenFrostedShade = {
                                 FrostedShadeActivity.launch(
                                     context = context,
@@ -234,39 +230,6 @@ private fun GlassStudioApp(viewModel: GlassStudioViewModel) {
 
                         StudioTab.TRIGGERS -> TriggersTab(
                             uiState = uiState,
-                            onToggleEdgeHandle = { enable ->
-                                if (enable && !Settings.canDrawOverlays(context)) {
-                                    showMessage("Allow Display over other apps first to use the edge handle.")
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(
-                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                Uri.parse("package:${context.packageName}")
-                                            )
-                                        )
-                                    }
-                                } else {
-                                    val ok = viewModel.setEdgeHandleEnabled(enable)
-                                    if (!ok) {
-                                        showMessage("Allow Display over other apps first.")
-                                    }
-                                }
-                            },
-                            onOpenOverlaySettings = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
-                                    )
-                                }.onFailure {
-                                    showMessage("Unable to open overlay settings.")
-                                }
-                            },
-                            onSetEdgeZone = viewModel::setEdgeZone,
-                            onSetEdgeWidthPct = viewModel::setEdgeWidthPct,
-                            onSetEdgeHeightDp = viewModel::setEdgeHeightDp,
                             onTogglePersistentTriggerNotif = { enabled ->
                                 if (enabled && Build.VERSION.SDK_INT >= 33 && !uiState.notificationsGranted) {
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

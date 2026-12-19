@@ -1,7 +1,5 @@
 package com.example
 
-import android.app.ActivityOptions
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -22,7 +20,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +28,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,33 +41,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Brightness6
-import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Nfc
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,16 +79,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.StatusGood
 import com.example.ui.theme.TranslucentNotifyTheme
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -103,9 +98,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Interactive Frosted Glass Notification Shade.
- * Uses Android 12+ cross-window blur (FLAG_BLUR_BEHIND) + Choreographer fade + Frost tinting
- * without any AccessibilityService.
+ * Ultra-Clean Frosted Glass Quick Shade.
+ * Uses Android 12+ cross-window blur (FLAG_BLUR_BEHIND) + Choreographer fade + Frost tinting.
+ * Zero AccessibilityService, zero Overlay permission, zero Foreground Service,
+ * and zero NotificationListenerService.
  */
 class FrostedShadeActivity : ComponentActivity() {
     private lateinit var choreographer: Choreographer
@@ -134,6 +130,7 @@ class FrostedShadeActivity : ComponentActivity() {
     private var tintAlpha = 0
     private var dimAlpha = 0
     private var blurPx = 0
+    private var activeNight = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -162,7 +159,6 @@ class FrostedShadeActivity : ComponentActivity() {
 
         val previewMs = intent.getLongExtra(EXTRA_PREVIEW_MS, 0L)
         qsExpandedState.value = intent.getBooleanExtra(EXTRA_START_QS, false)
-        NotificationStore.refresh()
         EventLog.add("frosted shade opened (blurOk=$blurOk, previewMs=$previewMs)")
 
         applyParams(qs = qsExpandedState.value)
@@ -172,10 +168,11 @@ class FrostedShadeActivity : ComponentActivity() {
             mainHandler.postDelayed({ closeShade() }, previewMs)
         }
 
+        val blurDp = Prefs.blur(this)
+        val usingWallpaper = Prefs.wallpaperTint(this)
+
         setContent {
             TranslucentNotifyTheme(darkTheme = true) {
-                val notifications by NotificationStore.notifications.collectAsStateWithLifecycle()
-                val listenerConnected by NotificationStore.connected.collectAsStateWithLifecycle()
                 val p by progressState
                 val qsExpanded by qsExpandedState
                 val blurSupported by blurSupportedState
@@ -186,10 +183,11 @@ class FrostedShadeActivity : ComponentActivity() {
                     progress = p,
                     backdropArgb = Frost.color(rgb, effectiveTint(), dimAlpha, p),
                     blurSupported = blurSupported,
+                    blurDp = blurDp,
+                    isNightProfile = activeNight,
+                    usingWallpaperTint = usingWallpaper,
                     qsExpanded = qsExpanded,
                     isPreview = previewMs > 0L,
-                    listenerConnected = listenerConnected,
-                    notifications = notifications,
                     onToggleQs = {
                         val next = !qsExpandedState.value
                         qsExpandedState.value = next
@@ -204,13 +202,6 @@ class FrostedShadeActivity : ComponentActivity() {
                         )
                         closeShade()
                     },
-                    onGrantNotificationAccess = {
-                        NotificationStore.openAccessSettings(this)
-                        closeShade()
-                    },
-                    onLaunchIntent = { pi -> launchPendingIntent(pi) },
-                    onDismissNotification = { key -> NotificationStore.dismiss(key) },
-                    onClearAll = { NotificationStore.clearAllClearable() },
                     onOpenPanelAction = { actionIntent ->
                         runCatching { startActivity(actionIntent) }
                         closeShade()
@@ -241,6 +232,7 @@ class FrostedShadeActivity : ComponentActivity() {
 
     private fun applyParams(qs: Boolean) {
         val night = nightProfile()
+        activeNight = night
         val fromWallpaper = if (Prefs.wallpaperTint(this)) wallpaperRgb(night) else null
         rgb = fromWallpaper ?: Prefs.rgb(this, night)
         tintAlpha = 255 * Prefs.tint(this, night) / 100
@@ -324,11 +316,6 @@ class FrostedShadeActivity : ComponentActivity() {
         }
     }
 
-    private fun launchPendingIntent(pi: PendingIntent) {
-        runCatching { pi.send() }
-        closeShade()
-    }
-
     private fun suppressTransition(isOpen: Boolean) {
         if (Build.VERSION.SDK_INT >= 34) {
             overrideActivityTransition(
@@ -389,20 +376,17 @@ private fun FrostedShadeScreen(
     progress: Float,
     backdropArgb: Int,
     blurSupported: Boolean,
+    blurDp: Int,
+    isNightProfile: Boolean,
+    usingWallpaperTint: Boolean,
     qsExpanded: Boolean,
     isPreview: Boolean,
-    listenerConnected: Boolean,
-    notifications: List<ShadeNotification>,
     onToggleQs: () -> Unit,
     onDismissShade: () -> Unit,
     onOpenStudio: () -> Unit,
-    onGrantNotificationAccess: () -> Unit,
-    onLaunchIntent: (PendingIntent) -> Unit,
-    onDismissNotification: (String) -> Unit,
-    onClearAll: () -> Unit,
     onOpenPanelAction: (Intent) -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
 
@@ -464,6 +448,7 @@ private fun FrostedShadeScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .offset { IntOffset(0, dragOffsetY.roundToInt()) }
                 .graphicsLayer { alpha = contentAlpha }
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -547,7 +532,7 @@ private fun FrostedShadeScreen(
                 }
             }
 
-            // Quick Controls Strip
+            // Primary Quick Controls Strip
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -581,169 +566,192 @@ private fun FrostedShadeScreen(
             }
 
             AnimatedVisibility(visible = qsExpanded) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    QuickControlPill(
-                        icon = Icons.Rounded.Bluetooth,
-                        label = "Bluetooth",
-                        onClick = {
-                            onOpenPanelAction(
-                                Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickControlPill(
-                        icon = Icons.Rounded.Brightness6,
-                        label = "Display",
-                        onClick = {
-                            onOpenPanelAction(
-                                Intent(Settings.ACTION_DISPLAY_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickControlPill(
-                        icon = Icons.Rounded.Settings,
-                        label = "Settings",
-                        onClick = {
-                            onOpenPanelAction(
-                                Intent(Settings.ACTION_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // Notifications List
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                if (!listenerConnected) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color(0xCC162033),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.NotificationsActive,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Show live notifications here",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White
-                                    )
-                                }
-                                Text(
-                                    text = "Grant Notification Access (standard Android permission, no AccessibilityService) so your messages and alerts appear in this frosted glass shade.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.8f)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        QuickControlPill(
+                            icon = Icons.Rounded.Bluetooth,
+                            label = "Bluetooth",
+                            onClick = {
+                                onOpenPanelAction(
+                                    Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
-                                Button(
-                                    onClick = onGrantNotificationAccess,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Allow Notification Access")
-                                }
-                            }
-                        }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        QuickControlPill(
+                            icon = Icons.Rounded.Brightness6,
+                            label = "Display",
+                            onClick = {
+                                onOpenPanelAction(
+                                    Intent(Settings.ACTION_DISPLAY_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                } else if (notifications.isEmpty()) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color(0x99162033),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(28.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.NotificationsOff,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(32.dp)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        QuickControlPill(
+                            icon = Icons.Rounded.LocationOn,
+                            label = "Location",
+                            onClick = {
+                                onOpenPanelAction(
+                                    Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
-                                Text(
-                                    text = "All caught up",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        QuickControlPill(
+                            icon = Icons.Rounded.Nfc,
+                            label = "NFC",
+                            onClick = {
+                                onOpenPanelAction(
+                                    Intent(Settings.ACTION_NFC_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
-                                Text(
-                                    text = "Swipe up or tap outside to close the frosted shade.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.7f)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        QuickControlPill(
+                            icon = Icons.Rounded.Settings,
+                            label = "Settings",
+                            onClick = {
+                                onOpenPanelAction(
+                                    Intent(Settings.ACTION_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
-                            }
-                        }
-                    }
-                } else {
-                    items(notifications, key = { it.key }) { item ->
-                        ShadeNotificationCard(
-                            item = item,
-                            nowMs = nowMs,
-                            onClick = { item.contentIntent?.let(onLaunchIntent) },
-                            onAction = onLaunchIntent,
-                            onDismiss = { onDismissNotification(item.key) }
+                            },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
 
-            // Bottom Footer: Clear All + Swipe hint
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+            // Ultra-Clean Glass Profile Info Card
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xBD141D2E),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
             ) {
-                Text(
-                    text = "Swipe up to close",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.65f)
-                )
-
-                if (notifications.any { it.isClearable }) {
-                    FilledTonalButton(
-                        onClick = onClearAll,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            tint = StatusGood,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Ultra-Clean Mode Active",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White
+                        )
+                    }
+                    Text(
+                        text = "No Accessibility, no Overlay, no Foreground Service, and no Notification Listener permissions—safe with banking and system apps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f)
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        ShadeStatusBadge(
+                            icon = Icons.Rounded.BlurOn,
+                            label = if (blurSupported) "${blurDp}dp blur" else "Tint fallback",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ShadeStatusBadge(
+                            icon = if (isNightProfile) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                            label = if (isNightProfile) "Night profile" else "Day profile",
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (usingWallpaperTint) {
+                            ShadeStatusBadge(
+                                icon = Icons.Rounded.Wallpaper,
+                                label = "Wallpaper",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = onOpenStudio,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ClearAll,
+                            imageVector = Icons.Rounded.Tune,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Clear all")
+                        Text("Tune Glass Look")
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.weight(1f, fill = true))
+
+            Text(
+                text = "Swipe up or tap outside to close",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShadeStatusBadge(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White.copy(alpha = 0.1f),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -783,122 +791,6 @@ private fun QuickControlPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-        }
-    }
-}
-
-@Composable
-private fun ShadeNotificationCard(
-    item: ShadeNotification,
-    nowMs: Long,
-    onClick: () -> Unit,
-    onAction: (PendingIntent) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val ageLabel = remember(item.postTime, nowMs) {
-        val diffMin = ((nowMs - item.postTime) / 60_000L).coerceAtLeast(0L)
-        when {
-            diffMin < 1L -> "now"
-            diffMin < 60L -> "${diffMin}m"
-            else -> "${diffMin / 60L}h"
-        }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = Color(0xC7141D2E),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(20.dp))
-            .clickable(enabled = item.contentIntent != null, onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (item.iconBitmap != null) {
-                    Image(
-                        bitmap = item.iconBitmap.asImageBitmap(),
-                        contentDescription = item.appName,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(
-                    text = item.appName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = ageLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.6f)
-                )
-                if (item.isClearable) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Dismiss notification",
-                            tint = Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (item.text.isNotBlank()) {
-                Text(
-                    text = item.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.84f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (item.actions.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 4.dp)
-                ) {
-                    item.actions.forEach { action ->
-                        OutlinedButton(
-                            onClick = { onAction(action.intent) },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp)
-                        ) {
-                            Text(
-                                text = action.title,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }

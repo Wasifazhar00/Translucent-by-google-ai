@@ -28,17 +28,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `edge handle defaults off and saves edge preferences`() {
+    fun `quick trigger notification preference persists`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertFalse(Prefs.edgeHandleEnabled(context))
-        assertEquals(EdgeZone.CENTER, Prefs.edgeZone(context))
-
-        Prefs.setEdgeZone(context, EdgeZone.RIGHT)
-        Prefs.setEdgeWidthPct(context, 60)
+        assertFalse(Prefs.persistentTriggerNotif(context))
         Prefs.setPersistentTriggerNotif(context, true)
-
-        assertEquals(EdgeZone.RIGHT, Prefs.edgeZone(context))
-        assertEquals(60, Prefs.edgeWidthPct(context))
         assertTrue(Prefs.persistentTriggerNotif(context))
     }
 }

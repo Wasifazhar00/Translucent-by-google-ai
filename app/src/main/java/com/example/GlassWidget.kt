@@ -3,7 +3,6 @@ package com.example
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
@@ -16,16 +15,7 @@ class GlassWidget : AppWidgetProvider() {
     }
 
     companion object {
-        fun refresh(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, GlassWidget::class.java))
-            if (ids.isEmpty()) return
-            val views = views(context)
-            ids.forEach { manager.updateAppWidget(it, views) }
-        }
-
         private fun views(context: Context): RemoteViews {
-            val edgeOn = EdgeHandleService.instance != null
             val tap = PendingIntent.getActivity(
                 context,
                 0,
@@ -33,12 +23,7 @@ class GlassWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             return RemoteViews(context.packageName, R.layout.widget_glass).apply {
-                setTextViewText(
-                    R.id.state,
-                    context.getString(
-                        if (edgeOn) R.string.widget_state_edge_on else R.string.widget_state_ready
-                    )
-                )
+                setTextViewText(R.id.state, context.getString(R.string.widget_state_ready))
                 setOnClickPendingIntent(R.id.root, tap)
             }
         }

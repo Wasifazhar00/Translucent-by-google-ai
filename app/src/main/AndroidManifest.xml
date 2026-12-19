@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Ultra-clean manifest: NO AccessibilityService, NO SYSTEM_ALERT_WINDOW overlay,
+         NO Foreground Service, and NO NotificationListenerService. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:allowBackup="false"
@@ -31,7 +30,7 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Zero-UI launcher used by QS tile, widget, shortcut, and notification trigger. -->
+        <!-- Zero-UI launcher used by QS tile, widget, shortcut, and quick-open notification. -->
         <activity
             android:name=".ShadeLauncherActivity"
             android:excludeFromRecents="true"
@@ -40,7 +39,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- Interactive frosted glass notification shade (real cross-window blur + live notifications). -->
+        <!-- Interactive frosted glass shade (real cross-window blur + quick controls). -->
         <activity
             android:name=".FrostedShadeActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
@@ -49,27 +48,6 @@
             android:launchMode="singleInstance"
             android:taskAffinity=""
             android:theme="@style/Backdrop" />
-
-        <!-- Standard notification listener (no AccessibilityService, never triggers banking blocks). -->
-        <service
-            android:name=".PanelNotificationListener"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
-        <!-- Optional top-edge swipe handle (user-controlled, OFF by default for zero-overlay safety). -->
-        <service
-            android:name=".EdgeHandleService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Optional top-edge swipe handle to open the user's frosted notification shade without using AccessibilityService." />
-        </service>
 
         <service
             android:name=".FrostedShadeTile"
