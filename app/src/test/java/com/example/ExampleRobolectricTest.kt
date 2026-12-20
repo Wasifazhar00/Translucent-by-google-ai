@@ -4,8 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,26 +18,44 @@ class ExampleRobolectricTest {
     @Test
     fun `read string from context`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val appName = context.getString(R.string.app_name)
-        assertEquals("Translucent Notify", appName)
+        assertEquals("Translucent Notify", context.getString(R.string.app_name))
     }
 
     @Test
     fun `frost color at zero progress is transparent`() {
-        assertEquals(Color.TRANSPARENT, Frost.color(Color.BLUE, 128, 64, 0f))
+        assertEquals(Color.TRANSPARENT, Frost.color(Frost.BASE_RGB, 128, 64, 0f))
     }
 
     @Test
-    fun `app filter enforces skipApps and homeOnly`() {
+    fun `bank detector identifies banking and wallet apps`() {
+        assertTrue(BankDetector.looksFinancial("com.meezan.mobile", "Meezan Bank"))
+        assertTrue(BankDetector.looksFinancial("pk.com.telenor.phoenix", "EasyPaisa"))
+        assertTrue(BankDetector.looksFinancial("com.techlogix.mobilinkcustomer", "JazzCash"))
+        assertTrue(BankDetector.looksFinancial("com.sadapay.app", "SadaPay"))
+        assertFalse(BankDetector.looksFinancial("com.android.chrome", "Chrome"))
+        assertFalse(BankDetector.looksFinancial("com.whatsapp", "WhatsApp"))
+    }
+
+    @Test
+    fun `prefs stores and resets core blur settings`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        AppFilter.setSkipApps(context, setOf("com.game.app"))
-        AppFilter.setHomeOnly(context, false)
+        Prefs.setBlur(context, 75)
+        Prefs.setTint(context, 50)
+        Prefs.setDim(context, 30)
+        assertEquals(75, Prefs.blur(context))
+        assertEquals(50, Prefs.tint(context))
+        assertEquals(30, Prefs.dim(context))
 
-        assertNotNull(AppFilter.suppressionReason(context, "com.game.app", "com.launcher"))
-        assertNull(AppFilter.suppressionReason(context, "com.other.app", "com.launcher"))
+        Prefs.reset(context)
+        assertEquals(Prefs.DEFAULT_BLUR, Prefs.blur(context))
+        assertEquals(Prefs.DEFAULT_TINT, Prefs.tint(context))
+        assertEquals(Prefs.DEFAULT_DIM, Prefs.dim(context))
+        assertTrue(Prefs.autoOffBanks(context))
 
-        AppFilter.setHomeOnly(context, true)
-        assertNull(AppFilter.suppressionReason(context, "com.launcher", "com.launcher"))
-        assertNotNull(AppFilter.suppressionReason(context, "com.other.app", "com.launcher"))
+        Prefs.setPausedBank(context, "com.meezan.mobile", "Meezan Bank")
+        assertEquals("com.meezan.mobile", Prefs.pausedBankPkg(context))
+        assertEquals("Meezan Bank", Prefs.pausedBankLabel(context))
+        Prefs.clearPausedBank(context)
+        assertEquals(null, Prefs.pausedBankPkg(context))
     }
 }

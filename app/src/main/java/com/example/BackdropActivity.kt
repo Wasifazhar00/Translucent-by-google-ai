@@ -1,7 +1,6 @@
 package com.example
 
 import android.app.Activity
-import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -13,7 +12,7 @@ import kotlin.math.abs
 
 /**
  * Pure non-touchable, non-focusable, non-functional translucent Activity window that exists ONLY
- * while the notification shade / control center is open. Because it is a normal app window, it
+ * while the notification shade or Control Center is open. Because it is a normal app window, it
  * always renders BELOW System UI so the real panel stays crisp and interactive.
  */
 class BackdropActivity : Activity() {
@@ -32,11 +31,7 @@ class BackdropActivity : Activity() {
     private var blurOk = false
     private var blurFlagged = false
     private var blurListener: Consumer<Boolean>? = null
-    private var wallpaperRead = false
-    private var cachedWallpaperBaseRgb: Int? = null
 
-    private var paramsKey = 0
-    private var rgb = Color.GRAY
     private var tintAlpha = 0
     private var dimAlpha = 0
     private var blurPx = 0
@@ -83,41 +78,14 @@ class BackdropActivity : Activity() {
         ShadeBlurService.instance?.onBackdropResumed()
     }
 
-    private fun nightProfile(): Boolean =
-        Prefs.autoTheme(this) &&
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-
-    private fun wallpaperRgb(night: Boolean): Int? {
-        val bright = Prefs.bright(this, night)
-        if (!wallpaperRead) {
-            wallpaperRead = true
-            cachedWallpaperBaseRgb = Prefs.sampleWallpaperRgb(this, bright)
-            return cachedWallpaperBaseRgb
-        }
-        val cached = cachedWallpaperBaseRgb ?: return null
-        val hsv = FloatArray(3)
-        Color.colorToHSV(cached, hsv)
-        hsv[2] = bright / 100f
-        return Color.HSVToColor(hsv)
-    }
-
-    fun setActive(on: Boolean, qs: Boolean = false) {
+    fun setActive(on: Boolean) {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
             finishWhenHidden = false
             if (on) {
-                val night = nightProfile()
-                val fromWallpaper = if (Prefs.wallpaperTint(this)) wallpaperRgb(night) else null
-                val newRgb = fromWallpaper ?: Prefs.rgb(this, night)
-                val newTint = 255 * Prefs.tint(this, night) / 100
-                val extra = if (qs) Prefs.dimQs(this) else 0
-                val newDim = (255 * (Prefs.dim(this, night) + extra) / 100).coerceAtMost(255 * 90 / 100)
+                val newTint = 255 * Prefs.tint(this) / 100
+                val newDim = (255 * Prefs.dim(this) / 100).coerceAtMost(255 * 90 / 100)
                 val newBlur = (Prefs.blur(this) * resources.displayMetrics.density).toInt()
-                val key = listOf(newRgb, newTint, newDim, newBlur).hashCode()
-                if (key == paramsKey && !running && progress == 1f) return@runOnUiThread
-                paramsKey = key
-                rgb = newRgb
                 tintAlpha = newTint
                 dimAlpha = newDim
                 blurPx = newBlur
@@ -153,8 +121,7 @@ class BackdropActivity : Activity() {
         if (running && to == target) return
         stopAnim()
         val distance = abs(target - progress)
-        val ms = Prefs.animMs(this)
-        if (ms == 0 || distance == 0f) {
+        if (distance == 0f) {
             render(target)
             settled(target)
             return
@@ -162,7 +129,7 @@ class BackdropActivity : Activity() {
         from = progress
         to = target
         startNs = 0L
-        durationNs = (ms * distance * 1_000_000f).toLong().coerceAtLeast(1L)
+        durationNs = (Prefs.ANIM_MS * distance * 1_000_000f).toLong().coerceAtLeast(1L)
         running = true
         choreographer.postFrameCallback(frame)
     }
@@ -194,7 +161,7 @@ class BackdropActivity : Activity() {
 
     private fun render(p: Float) {
         progress = p
-        content.setBackgroundColor(Frost.color(rgb, effectiveTint(), dimAlpha, p))
+        content.setBackgroundColor(Frost.color(Frost.BASE_RGB, effectiveTint(), dimAlpha, p))
         if (blurFlagged && Build.VERSION.SDK_INT >= 31) {
             val radius = if (blurOk) (blurPx * p).toInt() else 0
             val a = window.attributes

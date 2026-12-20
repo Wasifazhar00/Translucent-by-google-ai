@@ -1,20 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <queries>
-        <!-- Apps shown in the protected-apps and excluded-apps pickers. -->
+        <!-- Used solely to auto-detect installed banking and wallet apps for auto-pause/resume. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-        <!-- Default home launcher lookup for Home-only mode. -->
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
 
@@ -38,21 +43,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- One-tap on/off, used by the widget, the app shortcut and the notification. -->
+        <!-- One-tap on/off used by the Quick Settings tile and paused notification. -->
         <activity
             android:name=".ToggleActivity"
             android:excludeFromRecents="true"
-            android:exported="true"
+            android:exported="false"
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- Normal non-touchable, non-focusable app window: always drawn below the notification shade. -->
+        <!-- Pure non-touchable, non-focusable blur window drawn strictly below System UI. -->
         <activity
             android:name=".BackdropActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
@@ -75,6 +77,17 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <!-- Runs ONLY while paused inside a banking app to watch for exit and auto-resume. -->
+        <service
+            android:name=".BankResumeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Detects when the user exits an auto-paused banking app so the shade blur detector can re-enable itself automatically." />
+        </service>
+
         <service
             android:name=".DetectorTile"
             android:exported="true"
@@ -87,15 +100,12 @@
         </service>
 
         <receiver
-            android:name=".GlassWidget"
-            android:exported="true"
-            android:label="@string/widget_label">
+            android:name=".BootReceiver"
+            android:exported="true">
             <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/glass_widget_info" />
         </receiver>
     </application>
 </manifest>
