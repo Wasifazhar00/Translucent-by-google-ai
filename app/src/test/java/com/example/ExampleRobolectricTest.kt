@@ -4,8 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,10 +28,16 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `quick trigger notification preference persists`() {
+    fun `app filter enforces skipApps and homeOnly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertFalse(Prefs.persistentTriggerNotif(context))
-        Prefs.setPersistentTriggerNotif(context, true)
-        assertTrue(Prefs.persistentTriggerNotif(context))
+        AppFilter.setSkipApps(context, setOf("com.game.app"))
+        AppFilter.setHomeOnly(context, false)
+
+        assertNotNull(AppFilter.suppressionReason(context, "com.game.app", "com.launcher"))
+        assertNull(AppFilter.suppressionReason(context, "com.other.app", "com.launcher"))
+
+        AppFilter.setHomeOnly(context, true)
+        assertNull(AppFilter.suppressionReason(context, "com.launcher", "com.launcher"))
+        assertNotNull(AppFilter.suppressionReason(context, "com.other.app", "com.launcher"))
     }
 }

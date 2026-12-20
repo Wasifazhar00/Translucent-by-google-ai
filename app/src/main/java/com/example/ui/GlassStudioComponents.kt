@@ -1,6 +1,8 @@
 package com.example.ui
 
 import android.graphics.Color as AndroidColor
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,24 +25,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +56,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -69,12 +74,16 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StatusGood
+import com.example.ui.theme.StatusOff
+import com.example.ui.theme.StatusWarn
 import kotlin.math.roundToInt
 
 @Composable
 fun GlassStudioTab(
     uiState: GlassStudioUiState,
-    onOpenFrostedShade: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onTurnDetectorOn: () -> Unit,
+    onTurnDetectorOff: () -> Unit,
     onTestGlass: () -> Unit,
     onSetEditingNight: (Boolean) -> Unit,
     onTogglePreviewQs: () -> Unit,
@@ -99,7 +108,10 @@ fun GlassStudioTab(
     ) {
         item {
             StudioStatusHeroCard(
-                onOpenFrostedShade = onOpenFrostedShade,
+                uiState = uiState,
+                onOpenOverlaySettings = onOpenOverlaySettings,
+                onTurnDetectorOn = onTurnDetectorOn,
+                onTurnDetectorOff = onTurnDetectorOff,
                 onTestGlass = onTestGlass
             )
         }
@@ -138,14 +150,26 @@ fun GlassStudioTab(
 
 @Composable
 private fun StudioStatusHeroCard(
-    onOpenFrostedShade: () -> Unit,
+    uiState: GlassStudioUiState,
+    onOpenOverlaySettings: () -> Unit,
+    onTurnDetectorOn: () -> Unit,
+    onTurnDetectorOff: () -> Unit,
     onTestGlass: () -> Unit
 ) {
+    val allReady = uiState.canDrawOverlays && uiState.serviceRunning
+    val badgeColor by animateColorAsState(
+        targetValue = when {
+            allReady -> StatusGood
+            uiState.canDrawOverlays || uiState.serviceRunning -> StatusWarn
+            else -> StatusOff
+        },
+        animationSpec = tween(250),
+        label = "statusColor"
+    )
+
     Card(
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()
             .border(
@@ -181,16 +205,16 @@ private fun StudioStatusHeroCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Ultra-clean frosted glass quick shade",
+                        text = "Non-touchable blur window below the notification shade",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Surface(
-                    color = StatusGood.copy(alpha = 0.16f),
+                    color = badgeColor.copy(alpha = 0.16f),
                     shape = CircleShape,
-                    modifier = Modifier.border(1.dp, StatusGood.copy(alpha = 0.5f), CircleShape)
+                    modifier = Modifier.border(1.dp, badgeColor.copy(alpha = 0.5f), CircleShape)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -200,42 +224,50 @@ private fun StudioStatusHeroCard(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(StatusGood)
+                                .background(badgeColor)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "CLEAN",
+                            text = if (allReady) "ACTIVE" else if (uiState.serviceRunning) "SETUP" else "PAUSED",
                             style = MaterialTheme.typography.labelSmall,
-                            color = StatusGood
+                            color = badgeColor
                         )
                     }
                 }
             }
 
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = StatusGood.copy(alpha = 0.11f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, StatusGood.copy(alpha = 0.35f), MaterialTheme.shapes.medium)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.VerifiedUser,
-                        contentDescription = null,
-                        tint = StatusGood,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Zero Accessibility, zero Overlay, zero Foreground Service, and zero Notification Listener permissions—safe with banking, wallet, and system apps.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+            PermissionRow(
+                title = "1. Display over other apps",
+                subtitle = if (uiState.canDrawOverlays) {
+                    "Granted · Used only as a 1×1 invisible launch anchor"
+                } else {
+                    "Required so Android allows starting the blur layer behind the shade"
+                },
+                granted = uiState.canDrawOverlays,
+                actionLabel = if (uiState.canDrawOverlays) "Manage" else "Allow",
+                testTag = "overlay_permission_button",
+                onAction = onOpenOverlaySettings
+            )
+
+            PermissionRow(
+                title = "2. Shade detector (Accessibility)",
+                subtitle = if (uiState.serviceRunning) {
+                    "Active · Listening only to System UI & protected apps"
+                } else {
+                    "Off · Tap Enable to open its switch (no foreground service)"
+                },
+                granted = uiState.serviceRunning,
+                actionLabel = if (uiState.serviceRunning) "Turn Off" else "Enable",
+                testTag = "detector_toggle_button",
+                onAction = if (uiState.serviceRunning) onTurnDetectorOff else onTurnDetectorOn
+            )
+
+            if (!uiState.serviceRunning) {
+                Text(
+                    text = "Tip: If the Accessibility switch is greyed out on Android 13+, open Settings > Apps > Translucent Notify > ⋮ menu > Allow restricted settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             Row(
@@ -243,24 +275,10 @@ private fun StudioStatusHeroCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Button(
-                    onClick = onOpenFrostedShade,
+                    onClick = onTestGlass,
+                    enabled = uiState.canDrawOverlays && uiState.serviceRunning,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
-                        .testTag("open_frosted_shade_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Open Shade")
-                }
-
-                OutlinedButton(
-                    onClick = onTestGlass,
-                    modifier = Modifier
                         .height(48.dp)
                         .testTag("test_glass_button")
                 ) {
@@ -270,8 +288,90 @@ private fun StudioStatusHeroCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Test (5s)")
+                    Text("Test Glass (5s)")
                 }
+
+                if (uiState.serviceRunning) {
+                    OutlinedButton(
+                        onClick = onTurnDetectorOff,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("quick_pause_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Pause")
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = onTurnDetectorOn,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("quick_enable_button")
+                    ) {
+                        Text("Open Switch")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    subtitle: String,
+    granted: Boolean,
+    actionLabel: String,
+    testTag: String,
+    onAction: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Icon(
+                imageVector = if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = if (granted) StatusGood else StatusWarn,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onAction,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .height(40.dp)
+                    .testTag(testTag)
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         }
     }
@@ -368,7 +468,7 @@ private fun LiveShadePreviewCard(
                 FilterChip(
                     selected = uiState.previewQsOpen,
                     onClick = onTogglePreviewQs,
-                    label = { Text("Controls") },
+                    label = { Text("QS Open") },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
@@ -385,11 +485,7 @@ private fun LiveShadePreviewCard(
                     .fillMaxWidth()
                     .height(210.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .border(
-                        1.dp,
-                        Color.White.copy(alpha = 0.14f),
-                        RoundedCornerShape(18.dp)
-                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_preview_wallpaper_1797052471743),
@@ -418,16 +514,12 @@ private fun LiveShadePreviewCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "9:41",
+                            text = "10:43",
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White
                         )
                         Text(
-                            text = if (uiState.previewQsOpen) {
-                                "Expanded (+${uiState.dimQs}% dim)"
-                            } else {
-                                "Frosted Shade"
-                            },
+                            text = if (uiState.previewQsOpen) "Quick Settings (+${uiState.dimQs}% dim)" else "Notification Shade",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -439,7 +531,7 @@ private fun LiveShadePreviewCard(
                     ) {
                         MockQuickTile(
                             icon = Icons.Rounded.Wifi,
-                            label = "Internet",
+                            label = "Wi-Fi",
                             active = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -452,7 +544,7 @@ private fun LiveShadePreviewCard(
                         if (uiState.previewQsOpen) {
                             MockQuickTile(
                                 icon = Icons.Rounded.FlashlightOn,
-                                label = "Display",
+                                label = "Torch",
                                 active = false,
                                 modifier = Modifier.weight(1f)
                             )
@@ -464,11 +556,7 @@ private fun LiveShadePreviewCard(
                         color = Color(0xCC161E2E),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(
-                                1.dp,
-                                Color.White.copy(alpha = 0.12f),
-                                RoundedCornerShape(16.dp)
-                            )
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -481,7 +569,7 @@ private fun LiveShadePreviewCard(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Settings,
+                                        imageVector = Icons.Rounded.Notifications,
                                         contentDescription = null,
                                         tint = Color.White,
                                         modifier = Modifier.size(18.dp)
@@ -491,15 +579,15 @@ private fun LiveShadePreviewCard(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Ultra-Clean Mode",
+                                    text = "Translucent Notify · Now",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White
                                 )
                                 Text(
                                     text = if (uiState.wallpaperTint) {
-                                        "Wallpaper-tinted frosted glass active"
+                                        "Wallpaper-tinted glass behind real shade"
                                     } else {
-                                        "Custom ${if (uiState.editingNight) "Night" else "Day"} profile preview"
+                                        "Non-touchable ${if (uiState.editingNight) "Night" else "Day"} blur layer"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.78f),
@@ -613,7 +701,7 @@ private fun GlassTuningCard(
                 }
             }
 
-            StudioToggleRow(
+            ToggleRow(
                 icon = Icons.Rounded.AutoAwesome,
                 title = "Auto day / night glass",
                 subtitle = "Switch between Day & Night profiles with system dark mode",
@@ -622,7 +710,7 @@ private fun GlassTuningCard(
                 onCheckedChange = onSetAutoTheme
             )
 
-            StudioToggleRow(
+            ToggleRow(
                 icon = Icons.Rounded.Wallpaper,
                 title = "Tint from wallpaper colours",
                 subtitle = "Uses wallpaper primary hue & saturation; slider controls lightness",
@@ -743,7 +831,7 @@ private fun GlassTuningCard(
                 onValueChange = onBlurChange
             )
             GlassSlider(
-                label = "Extra darkness when controls expanded",
+                label = "Extra darkness on Quick Settings",
                 value = uiState.dimQs,
                 valueRange = 0f..50f,
                 unit = "%",
@@ -763,7 +851,7 @@ private fun GlassTuningCard(
 }
 
 @Composable
-private fun StudioToggleRow(
+private fun ToggleRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -808,7 +896,7 @@ private fun StudioToggleRow(
 }
 
 @Composable
-fun GlassSlider(
+private fun GlassSlider(
     label: String,
     value: Int,
     valueRange: ClosedFloatingPointRange<Float>,

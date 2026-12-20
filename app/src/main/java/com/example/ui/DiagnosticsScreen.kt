@@ -24,9 +24,11 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,18 +37,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StatusGood
+import com.example.ui.theme.StatusWarn
 import java.util.Locale
 
 @Composable
 fun DiagnosticsTab(
     uiState: GlassStudioUiState,
-    reportText: String,
-    onCopyReport: (String) -> Unit,
+    onCaptureText: () -> Unit,
+    onCaptureJson: () -> Unit,
+    onCopyText: (String) -> Unit,
     onClearLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -61,11 +64,7 @@ fun DiagnosticsTab(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        MaterialTheme.shapes.large
-                    )
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -79,46 +78,115 @@ fun DiagnosticsTab(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Permission Audit & Blur Status",
+                            text = "Shade Window Calibration",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
                     Text(
-                        text = "Confirms all restricted permissions commonly flagged by banking apps and Play Protect are completely absent from this build.",
+                        text = "Tap a capture button below, then pull down your notification shade or control center within 4 seconds and hold it open. The snapshot + flight recorder is copied automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    DiagnosticSummaryRow("AccessibilityService", "None (removed)", StatusGood)
-                    DiagnosticSummaryRow("Overlay (SYSTEM_ALERT_WINDOW)", "None (removed)", StatusGood)
-                    DiagnosticSummaryRow("Foreground Service", "None (removed)", StatusGood)
-                    DiagnosticSummaryRow("Notification Listener", "None (removed)", StatusGood)
-                    DiagnosticSummaryRow(
-                        "Cross-window blur",
-                        when (uiState.blurMode) {
-                            BlurSupportMode.SUPPORTED -> "Supported & active"
-                            BlurSupportMode.SYSTEM_DISABLED -> "Disabled by system (1.5× tint fallback)"
-                            BlurSupportMode.UNSUPPORTED_API -> "Android 12+ required (tint mode)"
-                        },
-                        MaterialTheme.colorScheme.primary
-                    )
+                    if (uiState.captureCountdown > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = StatusWarn.copy(alpha = 0.15f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, StatusWarn.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Timer,
+                                    contentDescription = null,
+                                    tint = StatusWarn
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Pull the shade open now… capturing in ${uiState.captureCountdown}s",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = StatusWarn
+                                )
+                            }
+                        }
+                    }
 
-                    Button(
-                        onClick = { onCopyReport(reportText) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("copy_report_button")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Copy Diagnostic Report")
+                        Button(
+                            onClick = onCaptureText,
+                            enabled = uiState.captureCountdown == 0,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("capture_text_button")
+                        ) {
+                            Text("Capture Text (4s)")
+                        }
+                        FilledTonalButton(
+                            onClick = onCaptureJson,
+                            enabled = uiState.captureCountdown == 0,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("capture_json_button")
+                        ) {
+                            Text("Capture JSON (4s)")
+                        }
+                    }
+
+                    if (uiState.captureOutput.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Last ${uiState.captureFormat.name} snapshot",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = StatusGood
+                            )
+                            TextButton(
+                                onClick = { onCopyText(uiState.captureOutput) },
+                                modifier = Modifier.testTag("copy_capture_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Copy")
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .horizontalScroll(rememberScrollState())
+                                .padding(12.dp)
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = uiState.captureOutput,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -130,11 +198,7 @@ fun DiagnosticsTab(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        MaterialTheme.shapes.large
-                    )
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -153,7 +217,7 @@ fun DiagnosticsTab(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Live Event Log",
+                                text = "Live Flight Recorder",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -181,7 +245,7 @@ fun DiagnosticsTab(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "No events recorded yet. Open Frosted Shade or toggle the quick-open notification to see live events.",
+                                text = "No detector events recorded yet. Enable the detector and pull down the notification shade to see live state transitions.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(14.dp)
@@ -214,29 +278,5 @@ fun DiagnosticsTab(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DiagnosticSummaryRow(
-    label: String,
-    value: String,
-    valueColor: Color
-) {
-    Row(
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelMedium,
-            color = valueColor
-        )
     }
 }

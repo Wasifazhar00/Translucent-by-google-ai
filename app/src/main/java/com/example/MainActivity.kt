@@ -4,8 +4,11 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,10 +27,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -56,11 +59,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.AppPickerTarget
+import com.example.ui.CaptureFormat
 import com.example.ui.DiagnosticsTab
 import com.example.ui.GlassStudioTab
 import com.example.ui.GlassStudioViewModel
-import com.example.ui.TriggersTab
+import com.example.ui.ProtectionAndFiltersTab
+import com.example.ui.SearchableAppPickerSheet
 import com.example.ui.theme.TranslucentNotifyTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class StudioTab(
@@ -70,7 +77,7 @@ private enum class StudioTab(
     val testTag: String
 ) {
     STUDIO("Glass", Icons.Rounded.Layers, Icons.Outlined.Layers, "nav_studio"),
-    TRIGGERS("Triggers", Icons.Rounded.TouchApp, Icons.Outlined.TouchApp, "nav_triggers"),
+    PROTECTION("Protection", Icons.Rounded.Shield, Icons.Outlined.Shield, "nav_protection"),
     DIAGNOSTICS("Diagnostics", Icons.Rounded.BugReport, Icons.Outlined.BugReport, "nav_diagnostics")
 }
 
@@ -119,7 +126,7 @@ private fun GlassStudioApp(viewModel: GlassStudioViewModel) {
         }
     }
 
-    BackHandler(enabled = currentTab != StudioTab.STUDIO) {
+    BackHandler(enabled = currentTab != StudioTab.STUDIO && uiState.activePicker == null) {
         currentTab = StudioTab.STUDIO
     }
 
@@ -132,7 +139,7 @@ private fun GlassStudioApp(viewModel: GlassStudioViewModel) {
 
     fun copyToClipboard(text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("diagnostics", text))
+        cm.setPrimaryClip(ClipData.newPlainText("capture", text))
         showMessage("Copied to clipboard.")
     }
 
@@ -198,18 +205,37 @@ private fun GlassStudioApp(viewModel: GlassStudioViewModel) {
                     when (currentTab) {
                         StudioTab.STUDIO -> GlassStudioTab(
                             uiState = uiState,
-                            onOpenFrostedShade = {
-                                FrostedShadeActivity.launch(
-                                    context = context,
-                                    startQs = uiState.previewQsOpen
-                                )
+                            onOpenOverlaySettings = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
+                                }.onFailure {
+                                    showMessage("Unable to open overlay settings.")
+                                }
+                            },
+                            onTurnDetectorOn = { Detector.openEnablePage(context) },
+                            onTurnDetectorOff = {
+                                if (Detector.turnOff(context, "Turned off in the app")) {
+                                    showMessage("Detector switched off.")
+                                    scope.launch {
+                                        delay(400)
+                                        viewModel.refreshAll()
+                                    }
+                                } else {
+                                    showMessage("The detector is already off.")
+                                }
                             },
                             onTestGlass = {
-                                FrostedShadeActivity.launch(
-                                    context = context,
-                                    previewMs = 5000L,
-                                    startQs = uiState.previewQsOpen
-                                )
+                                val service = ShadeBlurService.instance
+                                when {
+                                    service == null -> showMessage("Turn on the shade detector first.")
+                                    !Settings.canDrawOverlays(context) -> showMessage("Allow display over other apps first.")
+                                    else -> service.preview(qs = uiState.previewQsOpen)
+                                }
                             },
                             onSetEditingNight = viewModel::setEditingNight,
                             onTogglePreviewQs = viewModel::togglePreviewQs,
@@ -228,13 +254,30 @@ private fun GlassStudioApp(viewModel: GlassStudioViewModel) {
                             modifier = contentModifier
                         )
 
-                        StudioTab.TRIGGERS -> TriggersTab(
+                        StudioTab.PROTECTION -> ProtectionAndFiltersTab(
                             uiState = uiState,
-                            onTogglePersistentTriggerNotif = { enabled ->
-                                if (enabled && Build.VERSION.SDK_INT >= 33 && !uiState.notificationsGranted) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            onSetAutoOff = viewModel::setAutoOff,
+                            onSetHomeOnly = viewModel::setHomeOnly,
+                            onOpenPicker = viewModel::openAppPicker,
+                            onRequestBatteryOptimization = {
+                                val direct = runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
                                 }
-                                viewModel.setPersistentTriggerNotif(enabled)
+                                if (direct.isFailure) {
+                                    val fallback = runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                        )
+                                    }
+                                    if (fallback.isFailure) {
+                                        showMessage("Open Settings > Apps > Translucent Notify > Battery to allow background use.")
+                                    }
+                                }
                             },
                             onRequestNotifications = {
                                 if (Build.VERSION.SDK_INT >= 33) {
@@ -248,8 +291,21 @@ private fun GlassStudioApp(viewModel: GlassStudioViewModel) {
 
                         StudioTab.DIAGNOSTICS -> DiagnosticsTab(
                             uiState = uiState,
-                            reportText = viewModel.buildDiagnosticReport(),
-                            onCopyReport = ::copyToClipboard,
+                            onCaptureText = {
+                                viewModel.startCapture(
+                                    format = CaptureFormat.TEXT,
+                                    onCaptured = { copyToClipboard(it) },
+                                    onNoService = { showMessage("Turn on the shade detector first.") }
+                                )
+                            },
+                            onCaptureJson = {
+                                viewModel.startCapture(
+                                    format = CaptureFormat.JSON,
+                                    onCaptured = { copyToClipboard(it) },
+                                    onNoService = { showMessage("Turn on the shade detector first.") }
+                                )
+                            },
+                            onCopyText = ::copyToClipboard,
                             onClearLog = viewModel::clearEventLog,
                             modifier = contentModifier
                         )
@@ -257,5 +313,25 @@ private fun GlassStudioApp(viewModel: GlassStudioViewModel) {
                 }
             }
         }
+    }
+
+    val activePicker = uiState.activePicker
+    if (activePicker != null) {
+        val initialSelection = if (activePicker == AppPickerTarget.PROTECTED) {
+            uiState.protectedApps
+        } else {
+            uiState.skipApps
+        }
+        SearchableAppPickerSheet(
+            target = activePicker,
+            apps = uiState.installedApps,
+            loading = uiState.loadingApps,
+            initialSelection = initialSelection,
+            onDismiss = viewModel::closeAppPicker,
+            onSave = { selected ->
+                viewModel.saveAppSelection(activePicker, selected)
+                showMessage("Saved ${selected.size} app(s).")
+            }
+        )
     }
 }

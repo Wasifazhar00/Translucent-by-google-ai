@@ -70,12 +70,16 @@ object Prefs {
     fun dimQs(c: Context): Int = sp(c).getInt("dimQs", 0).coerceIn(0, 50)
     fun setDimQs(c: Context, v: Int) = sp(c).edit().putInt("dimQs", v.coerceIn(0, 50)).apply()
 
-    // ---- safe zero-overlay trigger ----
+    // ---- protected apps ----
 
-    /** Optional persistent silent notification that opens Frosted Shade when tapped. */
-    fun persistentTriggerNotif(c: Context): Boolean = sp(c).getBoolean("persistentTrigger", false)
-    fun setPersistentTriggerNotif(c: Context, v: Boolean) =
-        sp(c).edit().putBoolean("persistentTrigger", v).apply()
+    fun autoOff(c: Context): Boolean = sp(c).getBoolean("autoOff", false)
+    fun setAutoOff(c: Context, v: Boolean) = sp(c).edit().putBoolean("autoOff", v).apply()
+
+    fun protectedApps(c: Context): Set<String> =
+        sp(c).getStringSet("protected", emptySet()) ?: emptySet()
+
+    fun setProtectedApps(c: Context, s: Set<String>) =
+        sp(c).edit().putStringSet("protected", HashSet(s)).apply()
 
     /** Sample the system wallpaper's primary colour with lightness controlled by [brightPct]. */
     fun sampleWallpaperRgb(c: Context, brightPct: Int): Int? {
@@ -94,7 +98,7 @@ object Prefs {
     }
 }
 
-/** Colour maths shared by the real frosted shade and the preview. */
+/** Colour maths shared by the real layer and the preview. */
 object Frost {
     fun color(rgb: Int, tintAlpha: Int, dimAlpha: Int, p: Float): Int {
         val at = tintAlpha / 255f * p

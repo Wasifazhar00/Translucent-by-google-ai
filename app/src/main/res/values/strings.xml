@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Translucent Notify</string>
-    <string name="tile_label">Frosted Shade</string>
-    <string name="widget_label">Frosted Shade</string>
-    <string name="widget_state_ready">Tap to open shade</string>
-    <string name="shortcut_open_shade">Open Frosted Shade</string>
-    <string name="shortcut_open_shade_long">Open the frosted glass quick shade</string>
-    <string name="channel_shade_trigger_name">Quick shade trigger</string>
-    <string name="shade_trigger_title">Frosted Shade</string>
-    <string name="shade_trigger_text">Tap to open your frosted glass quick shade.</string>
+    <string name="a11y_description">Only detects when the notification shade or control center is open or closed so a non-touchable blur layer can be shown behind it. It does not read, store, or send any screen content and does not touch gestures.</string>
+    <string name="a11y_service_label">Translucent Notify shade detector</string>
+    <string name="tile_label">Glass blur</string>
+    <string name="widget_label">Glass blur</string>
+    <string name="widget_state_loading">Checking…</string>
+    <string name="widget_state_on">ON · Tap to turn off</string>
+    <string name="widget_state_off">OFF · Tap to turn on</string>
+    <string name="shortcut_toggle">Glass on/off</string>
+    <string name="shortcut_toggle_long">Turn the glass detector on or off</string>
+    <string name="detector_channel_name">Detector off</string>
+    <string name="detector_off_title">Glass detector is off</string>
+    <string name="detector_off_suffix">Tap to turn it on.</string>
+    <string name="toast_detector_off">Glass detector off</string>
 </resources>

@@ -3,12 +3,12 @@
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_tile"
-        android:shortcutId="open_frosted_shade"
-        android:shortcutLongLabel="@string/shortcut_open_shade_long"
-        android:shortcutShortLabel="@string/shortcut_open_shade">
+        android:shortcutId="toggle_glass"
+        android:shortcutLongLabel="@string/shortcut_toggle_long"
+        android:shortcutShortLabel="@string/shortcut_toggle">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetClass="com.example.ShadeLauncherActivity"
+            android:targetClass="com.example.ToggleActivity"
             android:targetPackage="com.aistudio.translucentnotify.kxmpzq" />
     </shortcut>
 </shortcuts>

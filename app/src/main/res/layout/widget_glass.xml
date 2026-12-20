@@ -42,7 +42,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="@string/widget_state_ready"
+            android:text="@string/widget_state_loading"
             android:textColor="#FF9EC5FF"
             android:textSize="12sp" />
     </LinearLayout>

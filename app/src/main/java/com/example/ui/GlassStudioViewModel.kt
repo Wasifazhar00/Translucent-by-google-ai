@@ -3,22 +3,31 @@ package com.example.ui
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.AppFilter
+import com.example.Detector
 import com.example.EventLog
 import com.example.Frost
 import com.example.Prefs
-import com.example.ShadeTriggerController
+import com.example.ShadeBlurService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class BlurSupportMode {
     SUPPORTED,
@@ -26,11 +35,27 @@ enum class BlurSupportMode {
     UNSUPPORTED_API
 }
 
+enum class CaptureFormat {
+    TEXT,
+    JSON
+}
+
+enum class AppPickerTarget {
+    PROTECTED,
+    EXCLUDED
+}
+
 data class ColourPreset(
     val name: String,
     val hue: Int,
     val sat: Int,
     val bright: Int
+)
+
+data class AppEntry(
+    val pkg: String,
+    val label: String,
+    val finance: Boolean
 )
 
 data class GlassProfileState(
@@ -42,8 +67,12 @@ data class GlassProfileState(
 )
 
 data class GlassStudioUiState(
-    val notificationsGranted: Boolean = true,
+    val canDrawOverlays: Boolean = false,
+    val a11yEnabled: Boolean = false,
+    val serviceRunning: Boolean = false,
     val blurMode: BlurSupportMode = BlurSupportMode.UNSUPPORTED_API,
+    val notificationsGranted: Boolean = true,
+    val batteryOptimizationIgnored: Boolean = false,
     val editingNight: Boolean = false,
     val autoTheme: Boolean = false,
     val wallpaperTint: Boolean = false,
@@ -53,7 +82,17 @@ data class GlassStudioUiState(
     val dimQs: Int = 0,
     val animMs: Int = 160,
     val previewQsOpen: Boolean = false,
-    val persistentTriggerNotif: Boolean = false,
+    val autoOff: Boolean = false,
+    val protectedApps: Set<String> = emptySet(),
+    val homeOnly: Boolean = false,
+    val skipApps: Set<String> = emptySet(),
+    val defaultLauncherLabel: String? = null,
+    val installedApps: List<AppEntry> = emptyList(),
+    val loadingApps: Boolean = false,
+    val activePicker: AppPickerTarget? = null,
+    val captureCountdown: Int = 0,
+    val captureFormat: CaptureFormat = CaptureFormat.TEXT,
+    val captureOutput: String = "",
     val eventLogEntries: List<Pair<Long, String>> = emptyList()
 ) {
     fun effectivePreviewOverlayArgb(): Int {
@@ -85,8 +124,20 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
     private val _uiState = MutableStateFlow(GlassStudioUiState())
     val uiState: StateFlow<GlassStudioUiState> = _uiState.asStateFlow()
 
+    private var captureJob: Job? = null
+
     init {
         refreshAll()
+        viewModelScope.launch {
+            Detector.serviceRunning.collect { running ->
+                _uiState.update {
+                    it.copy(
+                        serviceRunning = running,
+                        a11yEnabled = Detector.isEnabled(appContext)
+                    )
+                }
+            }
+        }
         viewModelScope.launch {
             EventLog.revision.collect {
                 _uiState.update { it.copy(eventLogEntries = EventLog.entries()) }
@@ -110,6 +161,16 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
         } else {
             true
         }
+        val pm = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val batteryIgnored = pm.isIgnoringBatteryOptimizations(appContext.packageName)
+
+        val launcherPkg = AppFilter.resolveDefaultLauncher(appContext)
+        val launcherLabel = launcherPkg?.let { pkg ->
+            runCatching {
+                val ai = appContext.packageManager.getApplicationInfo(pkg, 0)
+                appContext.packageManager.getApplicationLabel(ai).toString()
+            }.getOrNull() ?: pkg
+        }
 
         val bright = Prefs.bright(appContext, night)
         val wallpaperTint = Prefs.wallpaperTint(appContext)
@@ -121,8 +182,12 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
 
         _uiState.update {
             it.copy(
-                notificationsGranted = notificationsGranted,
+                canDrawOverlays = Settings.canDrawOverlays(appContext),
+                a11yEnabled = Detector.isEnabled(appContext),
+                serviceRunning = ShadeBlurService.instance != null,
                 blurMode = blurMode,
+                notificationsGranted = notificationsGranted,
+                batteryOptimizationIgnored = batteryIgnored,
                 autoTheme = Prefs.autoTheme(appContext),
                 wallpaperTint = wallpaperTint,
                 wallpaperSampleRgb = wallpaperSample,
@@ -130,7 +195,11 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
                 blurRadius = Prefs.blur(appContext),
                 dimQs = Prefs.dimQs(appContext),
                 animMs = Prefs.animMs(appContext),
-                persistentTriggerNotif = Prefs.persistentTriggerNotif(appContext),
+                autoOff = Prefs.autoOff(appContext),
+                protectedApps = Prefs.protectedApps(appContext),
+                homeOnly = AppFilter.homeOnly(appContext),
+                skipApps = AppFilter.skipApps(appContext),
+                defaultLauncherLabel = launcherLabel,
                 eventLogEntries = EventLog.entries()
             )
         }
@@ -202,17 +271,20 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun setHue(v: Int) {
-        Prefs.setHue(appContext, v, _uiState.value.editingNight)
+        val night = _uiState.value.editingNight
+        Prefs.setHue(appContext, v, night)
         _uiState.update { it.copy(profile = it.profile.copy(hue = v)) }
     }
 
     fun setSat(v: Int) {
-        Prefs.setSat(appContext, v, _uiState.value.editingNight)
+        val night = _uiState.value.editingNight
+        Prefs.setSat(appContext, v, night)
         _uiState.update { it.copy(profile = it.profile.copy(sat = v)) }
     }
 
     fun setBright(v: Int) {
-        Prefs.setBright(appContext, v, _uiState.value.editingNight)
+        val night = _uiState.value.editingNight
+        Prefs.setBright(appContext, v, night)
         val wallpaperSample = if (_uiState.value.wallpaperTint) {
             Prefs.sampleWallpaperRgb(appContext, v)
         } else {
@@ -227,12 +299,14 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun setTint(v: Int) {
-        Prefs.setTint(appContext, v, _uiState.value.editingNight)
+        val night = _uiState.value.editingNight
+        Prefs.setTint(appContext, v, night)
         _uiState.update { it.copy(profile = it.profile.copy(tint = v)) }
     }
 
     fun setDim(v: Int) {
-        Prefs.setDim(appContext, v, _uiState.value.editingNight)
+        val night = _uiState.value.editingNight
+        Prefs.setDim(appContext, v, night)
         _uiState.update { it.copy(profile = it.profile.copy(dim = v)) }
     }
 
@@ -274,29 +348,99 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun setPersistentTriggerNotif(on: Boolean) {
-        ShadeTriggerController.syncPersistentTriggerNotification(appContext, on)
-        _uiState.update { it.copy(persistentTriggerNotif = on) }
+    fun setAutoOff(on: Boolean) {
+        Prefs.setAutoOff(appContext, on)
+        _uiState.update { it.copy(autoOff = on) }
     }
 
-    fun buildDiagnosticReport(): String {
-        val state = _uiState.value
-        val sb = StringBuilder()
-        sb.append("Translucent Notify Diagnostic Report (Ultra-Clean Build)\n")
-        sb.append("sdk=${Build.VERSION.SDK_INT} model=${Build.MANUFACTURER} ${Build.MODEL}\n")
-        sb.append("accessibilityService=NONE\n")
-        sb.append("systemAlertWindow=NONE\n")
-        sb.append("foregroundService=NONE\n")
-        sb.append("notificationListener=NONE\n")
-        sb.append("blurMode=${state.blurMode} blurRadius=${state.blurRadius}dp animMs=${state.animMs}ms\n")
-        sb.append("persistentTriggerNotif=${state.persistentTriggerNotif} postNotifGranted=${state.notificationsGranted}\n\n")
-        sb.append("--- event log (newest last) ---\n")
-        sb.append(EventLog.dump().ifBlank { "(empty)\n" })
-        return sb.toString()
+    fun setHomeOnly(on: Boolean) {
+        AppFilter.setHomeOnly(appContext, on)
+        _uiState.update { it.copy(homeOnly = on) }
+    }
+
+    fun openAppPicker(target: AppPickerTarget) {
+        _uiState.update { it.copy(activePicker = target) }
+        if (_uiState.value.installedApps.isEmpty() && !_uiState.value.loadingApps) {
+            loadInstalledApps()
+        }
+    }
+
+    fun closeAppPicker() {
+        _uiState.update { it.copy(activePicker = null) }
+    }
+
+    fun saveAppSelection(target: AppPickerTarget, selection: Set<String>) {
+        when (target) {
+            AppPickerTarget.PROTECTED -> {
+                Prefs.setProtectedApps(appContext, selection)
+                ShadeBlurService.instance?.refreshWatched()
+                _uiState.update { it.copy(protectedApps = selection, activePicker = null) }
+            }
+            AppPickerTarget.EXCLUDED -> {
+                AppFilter.setSkipApps(appContext, selection)
+                _uiState.update { it.copy(skipApps = selection, activePicker = null) }
+            }
+        }
+    }
+
+    private fun loadInstalledApps() {
+        _uiState.update { it.copy(loadingApps = true) }
+        viewModelScope.launch {
+            val apps = withContext(Dispatchers.IO) {
+                val pm = appContext.packageManager
+                val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                pm.queryIntentActivities(launcher, 0)
+                    .map { info ->
+                        val pkg = info.activityInfo.packageName
+                        val label = info.loadLabel(pm).toString()
+                        AppEntry(pkg, label, looksFinancial(pkg, label))
+                    }
+                    .filter { it.pkg != appContext.packageName }
+                    .distinctBy { it.pkg }
+                    .sortedWith(
+                        compareByDescending<AppEntry> { it.finance }
+                            .thenBy { it.label.lowercase() }
+                    )
+            }
+            _uiState.update { it.copy(installedApps = apps, loadingApps = false) }
+        }
+    }
+
+    fun startCapture(format: CaptureFormat, onCaptured: (String) -> Unit, onNoService: () -> Unit) {
+        if (ShadeBlurService.instance == null) {
+            onNoService()
+            return
+        }
+        captureJob?.cancel()
+        captureJob = viewModelScope.launch {
+            _uiState.update { it.copy(captureFormat = format, captureCountdown = 4) }
+            for (sec in 4 downTo 1) {
+                _uiState.update { it.copy(captureCountdown = sec) }
+                delay(1000L)
+            }
+            val service = ShadeBlurService.instance
+            if (service == null) {
+                _uiState.update { it.copy(captureCountdown = 0) }
+                onNoService()
+                return@launch
+            }
+            val result = if (format == CaptureFormat.TEXT) {
+                service.dumpWindows()
+            } else {
+                service.captureJson()
+            }
+            _uiState.update { it.copy(captureCountdown = 0, captureOutput = result) }
+            onCaptured(result)
+        }
     }
 
     fun clearEventLog() {
         EventLog.clear()
+    }
+
+    private fun looksFinancial(pkg: String, label: String): Boolean {
+        val text = "$pkg $label".lowercase()
+        return FINANCE_WORDS.any { text.contains(it) }
     }
 
     companion object {
@@ -309,6 +453,12 @@ class GlassStudioViewModel(application: Application) : AndroidViewModel(applicat
             ColourPreset("Velvet", 270, 48, 66),
             ColourPreset("Amber", 30, 48, 75),
             ColourPreset("Rose", 340, 45, 76)
+        )
+
+        private val FINANCE_WORDS = listOf(
+            "bank", "wallet", "paisa", "payment", "pay", "cash", "finance", "money", "credit",
+            "remit", "meezan", "hbl", "ubl", "alfalah", "allied", "faysal", "nbp", "jazz",
+            "sadapay", "nayapay", "raast"
         )
     }
 }

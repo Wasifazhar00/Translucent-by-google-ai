@@ -1,9 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Ultra-clean manifest: NO AccessibilityService, NO SYSTEM_ALERT_WINDOW overlay,
-         NO Foreground Service, and NO NotificationListenerService. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <queries>
+        <!-- Apps shown in the protected-apps and excluded-apps pickers. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Default home launcher lookup for Home-only mode. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -30,18 +43,18 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Zero-UI launcher used by QS tile, widget, shortcut, and quick-open notification. -->
+        <!-- One-tap on/off, used by the widget, the app shortcut and the notification. -->
         <activity
-            android:name=".ShadeLauncherActivity"
+            android:name=".ToggleActivity"
             android:excludeFromRecents="true"
             android:exported="true"
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
-        <!-- Interactive frosted glass shade (real cross-window blur + quick controls). -->
+        <!-- Normal non-touchable, non-focusable app window: always drawn below the notification shade. -->
         <activity
-            android:name=".FrostedShadeActivity"
+            android:name=".BackdropActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -50,7 +63,20 @@
             android:theme="@style/Backdrop" />
 
         <service
-            android:name=".FrostedShadeTile"
+            android:name=".ShadeBlurService"
+            android:exported="true"
+            android:label="@string/a11y_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <service
+            android:name=".DetectorTile"
             android:exported="true"
             android:icon="@drawable/ic_tile"
             android:label="@string/tile_label"
