@@ -1,19 +1,15 @@
 package com.example
 
-import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.app.StatusBarManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,6 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -41,7 +40,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.CoreScreen
 import com.example.ui.CoreViewModel
 import com.example.ui.theme.TranslucentNotifyTheme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -83,15 +81,6 @@ private fun TranslucentNotifyApp(viewModel: CoreViewModel) {
         }
     }
 
-    val notificationLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        viewModel.refreshAll()
-        showMessage(
-            if (granted) "Notifications enabled." else "Notification permission denied."
-        )
-    }
-
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = MaterialTheme.colorScheme.background,
@@ -105,91 +94,121 @@ private fun TranslucentNotifyApp(viewModel: CoreViewModel) {
         ) {
             CoreScreen(
                 uiState = uiState,
-                onOpenOverlaySettings = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                        )
-                    }.onFailure {
-                        showMessage("Unable to open overlay settings.")
+                onOpenBlurSheet = {
+                    val intent = BackdropActivity.createIntent(
+                        context = context,
+                        mode = uiState.panelMode
+                    )
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        showMessage("Unable to open blur sheet.")
                     }
                 },
-                onTurnDetectorOn = {
-                    val instant = Detector.enableNowOrOpenPage(context)
-                    if (instant) {
-                        showMessage("Shade detector enabled.")
-                        scope.launch {
-                            delay(400)
-                            viewModel.refreshAll()
-                        }
-                    }
-                },
-                onTurnDetectorOff = {
-                    if (Detector.turnOff(context, "Paused in the app")) {
-                        showMessage("Shade detector paused.")
-                        scope.launch {
-                            delay(400)
-                            viewModel.refreshAll()
-                        }
-                    } else {
-                        showMessage("Shade detector is already off.")
-                    }
-                },
-                onTestBlur = {
-                    val service = ShadeBlurService.instance
-                    when {
-                        service == null -> showMessage("Enable the shade detector first.")
-                        !Settings.canDrawOverlays(context) -> showMessage("Allow display over other apps first.")
-                        else -> service.preview()
+                onPreviewSheet = {
+                    val intent = BackdropActivity.createIntent(
+                        context = context,
+                        preview = true
+                    )
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        showMessage("Unable to open preview.")
                     }
                 },
                 onBlurChange = viewModel::setBlurRadius,
                 onTintChange = viewModel::setTintOpacity,
                 onDimChange = viewModel::setDimAmount,
-                onResetBlur = viewModel::resetBlur,
-                onSetAutoOffBanks = viewModel::setAutoOffBanks,
-                onRescanBanks = {
-                    viewModel.scanBanks()
-                    showMessage("Re-scanned installed banking apps.")
+                onToneChange = viewModel::setTone,
+                onPanelModeChange = viewModel::setPanelMode,
+                onResetBlur = {
+                    viewModel.resetBlur()
+                    showMessage("Reset sheet appearance to defaults.")
                 },
-                onOpenUsageAccess = { Detector.openUsageAccessPage(context) },
-                onRequestBatteryUnrestricted = {
-                    val direct = runCatching {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                        )
-                    }
-                    if (direct.isFailure) {
-                        val fallback = runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            )
-                        }
-                        if (fallback.isFailure) {
-                            showMessage("Open Settings > Apps > Translucent Notify > Battery.")
-                        }
-                    }
+                onAddShortcut = {
+                    pinHomeShortcut(context, uiState.panelMode, ::showMessage)
                 },
-                onRequestNotifications = {
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        showMessage("Notifications are already allowed.")
-                    }
+                onAddWidget = {
+                    pinHomeWidget(context, ::showMessage)
                 },
-                onCopyAdbCommand = { cmd ->
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("adb_command", cmd))
-                    showMessage("ADB command copied to clipboard.")
+                onAddQuickSettingsTile = {
+                    requestQuickSettingsTile(context, ::showMessage)
                 },
                 modifier = Modifier.widthIn(max = 640.dp)
             )
         }
     }
+}
+
+private fun pinHomeShortcut(
+    context: Context,
+    mode: PanelMode,
+    onResult: (String) -> Unit
+) {
+    if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
+        onResult("Long-press the app icon to drag a shortcut to your home screen.")
+        return
+    }
+    val shortcut = ShortcutInfoCompat.Builder(context, "blur_sheet_${mode.key}")
+        .setShortLabel(context.getString(R.string.shortcut_sheet_short))
+        .setLongLabel(context.getString(R.string.shortcut_sheet_long))
+        .setIcon(IconCompat.createWithResource(context, R.drawable.ic_tile))
+        .setIntent(BackdropActivity.createIntent(context, mode = mode))
+        .build()
+
+    val requested = runCatching {
+        ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
+    }.getOrDefault(false)
+
+    onResult(
+        if (requested) "Confirm on your home screen to add the shortcut."
+        else "Long-press the app icon to drag a shortcut to your home screen."
+    )
+}
+
+private fun pinHomeWidget(
+    context: Context,
+    onResult: (String) -> Unit
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        onResult("Add the Blur Sheet widget from your launcher's widget picker.")
+        return
+    }
+    val manager = AppWidgetManager.getInstance(context)
+    if (!manager.isRequestPinAppWidgetSupported) {
+        onResult("Add the Blur Sheet widget from your launcher's widget picker.")
+        return
+    }
+    val provider = ComponentName(context, BlurSheetWidget::class.java)
+    val requested = runCatching {
+        manager.requestPinAppWidget(provider, null, null)
+    }.getOrDefault(false)
+    onResult(
+        if (requested) "Confirm on your home screen to add the Blur Sheet widget."
+        else "Add the Blur Sheet widget from your launcher's widget picker."
+    )
+}
+
+private fun requestQuickSettingsTile(
+    context: Context,
+    onResult: (String) -> Unit
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val statusBar = context.getSystemService(StatusBarManager::class.java)
+        if (statusBar != null) {
+            statusBar.requestAddTileService(
+                ComponentName(context, BlurSheetTile::class.java),
+                context.getString(R.string.tile_label),
+                Icon.createWithResource(context, R.drawable.ic_tile),
+                context.mainExecutor
+            ) { code ->
+                when (code) {
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
+                        onResult("Blur sheet tile added to Quick Settings.")
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                        onResult("Blur sheet tile is already in Quick Settings.")
+                    else ->
+                        onResult("Edit Quick Settings to add the \"Blur sheet\" tile.")
+                }
+            }
+            return
+        }
+    }
+    onResult("Pull down Quick Settings, tap Edit, and add the \"Blur sheet\" tile.")
 }

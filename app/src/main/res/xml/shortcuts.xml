@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_tile"
+        android:shortcutId="blur_notifications"
+        android:shortcutLongLabel="@string/shortcut_notifications_long"
+        android:shortcutShortLabel="@string/shortcut_notifications_short">
+        <intent
+            android:action="com.example.ACTION_OPEN_BLUR_SHEET"
+            android:targetClass="com.example.BackdropActivity"
+            android:targetPackage="com.aistudio.translucentnotify.kxmpzq">
+            <extra
+                android:name="panel_mode"
+                android:value="notifications" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_tile"
+        android:shortcutId="blur_quick_settings"
+        android:shortcutLongLabel="@string/shortcut_quick_settings_long"
+        android:shortcutShortLabel="@string/shortcut_quick_settings_short">
+        <intent
+            android:action="com.example.ACTION_OPEN_BLUR_SHEET"
+            android:targetClass="com.example.BackdropActivity"
+            android:targetPackage="com.aistudio.translucentnotify.kxmpzq">
+            <extra
+                android:name="panel_mode"
+                android:value="quick_settings" />
+        </intent>
+    </shortcut>
+</shortcuts>

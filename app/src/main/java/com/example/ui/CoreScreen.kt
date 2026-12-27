@@ -1,11 +1,8 @@
 package com.example.ui
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,75 +18,72 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.AutoMode
-import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.Frost
+import com.example.FrostTone
+import com.example.PanelMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.StatusGood
-import com.example.ui.theme.StatusOff
 import com.example.ui.theme.StatusWarn
 import kotlin.math.roundToInt
-
-private const val PKG_ID = "com.aistudio.translucentnotify.kxmpzq"
-private const val ADB_ALL_IN_ONE_CMD =
-    "adb shell pm grant $PKG_ID android.permission.WRITE_SECURE_SETTINGS && " +
-        "adb shell appops set $PKG_ID GET_USAGE_STATS allow && " +
-        "adb shell dumpsys deviceidle whitelist +$PKG_ID"
 
 @Composable
 fun CoreScreen(
     uiState: CoreUiState,
-    onOpenOverlaySettings: () -> Unit,
-    onTurnDetectorOn: () -> Unit,
-    onTurnDetectorOff: () -> Unit,
-    onTestBlur: () -> Unit,
+    onOpenBlurSheet: () -> Unit,
+    onPreviewSheet: () -> Unit,
     onBlurChange: (Int) -> Unit,
     onTintChange: (Int) -> Unit,
     onDimChange: (Int) -> Unit,
+    onToneChange: (FrostTone) -> Unit,
+    onPanelModeChange: (PanelMode) -> Unit,
     onResetBlur: () -> Unit,
-    onSetAutoOffBanks: (Boolean) -> Unit,
-    onRescanBanks: () -> Unit,
-    onOpenUsageAccess: () -> Unit,
-    onRequestBatteryUnrestricted: () -> Unit,
-    onRequestNotifications: () -> Unit,
-    onCopyAdbCommand: (String) -> Unit,
+    onAddShortcut: () -> Unit,
+    onAddWidget: () -> Unit,
+    onAddQuickSettingsTile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -98,41 +92,36 @@ fun CoreScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            SetupHeroCard(
+            HeroBlurCard(
                 uiState = uiState,
-                onOpenOverlaySettings = onOpenOverlaySettings,
-                onTurnDetectorOn = onTurnDetectorOn,
-                onTurnDetectorOff = onTurnDetectorOff,
-                onTestBlur = onTestBlur
+                onOpenBlurSheet = onOpenBlurSheet,
+                onPreviewSheet = onPreviewSheet
             )
         }
 
         item {
-            AutoBankPauseCard(
+            LaunchersCard(
                 uiState = uiState,
-                onSetAutoOffBanks = onSetAutoOffBanks,
-                onRescanBanks = onRescanBanks,
-                onRequestNotifications = onRequestNotifications
+                onPanelModeChange = onPanelModeChange,
+                onAddShortcut = onAddShortcut,
+                onAddWidget = onAddWidget,
+                onAddQuickSettingsTile = onAddQuickSettingsTile
             )
         }
 
         item {
-            AdbAutoResumeCard(
+            SheetAppearanceCard(
                 uiState = uiState,
-                onOpenUsageAccess = onOpenUsageAccess,
-                onRequestBatteryUnrestricted = onRequestBatteryUnrestricted,
-                onCopyAdbCommand = onCopyAdbCommand
-            )
-        }
-
-        item {
-            CoreBlurCard(
-                uiState = uiState,
+                onToneChange = onToneChange,
                 onBlurChange = onBlurChange,
                 onTintChange = onTintChange,
                 onDimChange = onDimChange,
                 onResetBlur = onResetBlur
             )
+        }
+
+        item {
+            SafetyCard()
         }
 
         item {
@@ -142,23 +131,12 @@ fun CoreScreen(
 }
 
 @Composable
-private fun SetupHeroCard(
+private fun HeroBlurCard(
     uiState: CoreUiState,
-    onOpenOverlaySettings: () -> Unit,
-    onTurnDetectorOn: () -> Unit,
-    onTurnDetectorOff: () -> Unit,
-    onTestBlur: () -> Unit
+    onOpenBlurSheet: () -> Unit,
+    onPreviewSheet: () -> Unit
 ) {
-    val allReady = uiState.canDrawOverlays && uiState.serviceRunning
-    val badgeColor by animateColorAsState(
-        targetValue = when {
-            allReady -> StatusGood
-            uiState.canDrawOverlays || uiState.serviceRunning -> StatusWarn
-            else -> StatusOff
-        },
-        animationSpec = tween(220),
-        label = "coreStatusColor"
-    )
+    var showTransparent by remember { mutableStateOf(false) }
 
     Card(
         shape = MaterialTheme.shapes.large,
@@ -194,7 +172,7 @@ private fun SetupHeroCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Non-touchable blur strictly below the notification panel",
+                        text = "Frosted sheet behind your notification panel",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -202,88 +180,48 @@ private fun SetupHeroCard(
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                StatusPill(
-                    label = when {
-                        allReady -> "ACTIVE"
-                        uiState.serviceRunning || uiState.canDrawOverlays -> "SETUP"
-                        else -> "OFF"
-                    },
-                    color = badgeColor
-                )
+                StatusPill(label = "SAFE", color = StatusGood)
             }
 
-            PermissionRow(
-                title = "1. Display over other apps",
-                subtitle = if (uiState.canDrawOverlays) {
-                    "Allowed · 1×1 invisible anchor to launch blur behind shade"
-                } else {
-                    "Required on Android to open the blur layer from background"
-                },
-                granted = uiState.canDrawOverlays,
-                actionLabel = if (uiState.canDrawOverlays) "Manage" else "Allow",
-                testTag = "overlay_permission_button",
-                onAction = onOpenOverlaySettings
+            LiveSheetPreview(
+                uiState = uiState,
+                showTransparent = showTransparent,
+                onToggleCompare = { showTransparent = !showTransparent }
             )
-
-            PermissionRow(
-                title = "2. Shade detector (Accessibility)",
-                subtitle = if (uiState.serviceRunning) {
-                    "Running · Watches System UI & detected banking apps only"
-                } else if (uiState.hasWriteSecureSettings) {
-                    "Off · Tap Enable to switch on instantly via ADB grant"
-                } else {
-                    "Off · Required to detect when the real panel opens"
-                },
-                granted = uiState.serviceRunning,
-                actionLabel = if (uiState.serviceRunning) "Turn Off" else "Enable",
-                testTag = "detector_toggle_button",
-                onAction = if (uiState.serviceRunning) onTurnDetectorOff else onTurnDetectorOn
-            )
-
-            if (!uiState.serviceRunning && !uiState.hasWriteSecureSettings) {
-                Text(
-                    text = "If Accessibility is greyed out on Android 13+, open Settings > Apps > Translucent Notify > ⋮ > Allow restricted settings.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Button(
-                    onClick = onTestBlur,
-                    enabled = allReady,
+                    onClick = onOpenBlurSheet,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .testTag("test_glass_button")
+                        .testTag("open_sheet_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Layers,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Open Blur Sheet")
+                }
+
+                OutlinedButton(
+                    onClick = onPreviewSheet,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("preview_sheet_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Test Blur (5s)")
-                }
-
-                if (uiState.serviceRunning) {
-                    OutlinedButton(
-                        onClick = onTurnDetectorOff,
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("quick_pause_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PowerSettingsNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Pause")
-                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("5s Test")
                 }
             }
         }
@@ -291,25 +229,226 @@ private fun SetupHeroCard(
 }
 
 @Composable
-private fun AdbAutoResumeCard(
+private fun LiveSheetPreview(
     uiState: CoreUiState,
-    onOpenUsageAccess: () -> Unit,
-    onRequestBatteryUnrestricted: () -> Unit,
-    onCopyAdbCommand: (String) -> Unit
+    showTransparent: Boolean,
+    onToggleCompare: () -> Unit
 ) {
-    val pillColor = if (uiState.fullAutoReady && uiState.batteryUnrestricted) {
-        StatusGood
-    } else if (uiState.fullAutoReady) {
-        StatusWarn
+    val blurActive = uiState.crossWindowBlurEnabled && uiState.blurRadius > 0
+    val previewBlurDp = if (!showTransparent && uiState.blurRadius > 0) {
+        (uiState.blurRadius * 0.24f).dp
     } else {
-        StatusOff
+        0.dp
     }
-    val pillLabel = when {
-        uiState.fullAutoReady && uiState.batteryUnrestricted -> "FULL AUTO"
-        uiState.fullAutoReady -> "AUTO READY"
-        else -> "ADB SETUP"
+    val overlayColor = if (showTransparent) {
+        Color.Transparent
+    } else {
+        val tintA = Frost.effectiveTintAlpha(uiState.tintOpacity, blurActive)
+        val dimA = Frost.effectiveDimAlpha(uiState.dimAmount, blurActive)
+        Color(Frost.color(uiState.tone.rgb, tintA, dimA, 1f))
+    }
+    val iconTint = if (!showTransparent && uiState.tone == FrostTone.LIGHT) {
+        Color(0xFF0F172A)
+    } else {
+        Color.White
     }
 
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(172.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+            .clickable { onToggleCompare() }
+            .testTag("live_preview_box")
+    ) {
+        // Busy home-screen backdrop simulation (bright peaks + app icons) so readability is obvious.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(previewBlurDp)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xFF1E3A5F),
+                            Color(0xFF4C7EA8),
+                            Color(0xFFE7A27A),
+                            Color(0xFFC86B4A)
+                        )
+                    )
+                )
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 26.dp, start = 16.dp, end = 16.dp)
+            ) {
+                FakeAppIcon(color = Color(0xFF111827), label = "Bank")
+                FakeAppIcon(color = Color(0xFFDC2626), label = "Docs")
+                FakeAppIcon(color = Color(0xFF16A34A), label = "Wallet")
+                FakeAppIcon(color = Color(0xFF2563EB), label = "Mail")
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(66.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0x66FBBF24), Color(0xBB7C2D12))
+                        )
+                    )
+            )
+            Text(
+                text = "Home Wallpaper",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xDDFFFFFF),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 18.dp, bottom = 36.dp)
+            )
+        }
+
+        // Translucent frosted sheet layer using the exact BackdropActivity math.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(overlayColor)
+        )
+
+        // Mock transparent notification panel icons sitting over the sheet.
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "10:43  •  90%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = iconTint
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xAA0E1626)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Visibility,
+                            contentDescription = null,
+                            tint = Color(0xFF84C5FF),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (showTransparent) "Without sheet (tap)" else "With sheet (tap)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+            ) {
+                MockPanelTile(icon = Icons.Rounded.Wifi, label = "Wi-Fi", tint = iconTint, active = true)
+                MockPanelTile(icon = Icons.Rounded.Bluetooth, label = "Bluetooth", tint = iconTint, active = false)
+                MockPanelTile(icon = Icons.Rounded.FlashlightOn, label = "Torch", tint = iconTint, active = false)
+                MockPanelTile(icon = Icons.Rounded.LocationOn, label = "Location", tint = iconTint, active = true)
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(CircleShape)
+                    .background(iconTint.copy(alpha = 0.28f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.65f)
+                        .height(10.dp)
+                        .clip(CircleShape)
+                        .background(iconTint.copy(alpha = 0.9f))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FakeAppIcon(color: Color, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White
+        )
+    }
+}
+
+@Composable
+private fun MockPanelTile(icon: ImageVector, label: String, tint: Color, active: Boolean) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(
+                    if (active) Color(0xFF2563EB).copy(alpha = 0.9f)
+                    else tint.copy(alpha = 0.2f)
+                )
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) Color.White else tint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LaunchersCard(
+    uiState: CoreUiState,
+    onPanelModeChange: (PanelMode) -> Unit,
+    onAddShortcut: () -> Unit,
+    onAddWidget: () -> Unit,
+    onAddQuickSettingsTile: () -> Unit
+) {
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -321,253 +460,129 @@ private fun AdbAutoResumeCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoMode,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Zero-Tap Auto-Resume",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.DashboardCustomize,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
                 Spacer(modifier = Modifier.width(8.dp))
-                StatusPill(label = pillLabel, color = pillColor)
+                Text(
+                    text = "One-Tap Launchers",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
 
             Text(
-                text = "Run this one-time ADB command (no root, survives reboots) so the app turns Accessibility off in banking apps and silently turns it back on when you exit—protected against OxygenOS kills.",
+                text = "Default panel when the blur sheet opens:",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.fillMaxWidth()
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
-                ) {
-                    Text(
-                        text = ADB_ALL_IN_ONE_CMD,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState())
+                PanelMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = uiState.panelMode == mode,
+                        onClick = { onPanelModeChange(mode) },
+                        label = { Text(mode.label) },
+                        modifier = Modifier.testTag("panel_mode_${mode.key}")
                     )
-                    IconButton(
-                        onClick = { onCopyAdbCommand(ADB_ALL_IN_ONE_CMD) },
-                        modifier = Modifier.testTag("copy_adb_command_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy ADB command",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
             }
 
-            StatusCheckRow(
-                title = "Auto-toggle Accessibility (WRITE_SECURE_SETTINGS)",
-                granted = uiState.hasWriteSecureSettings,
-                grantedText = "Granted via ADB",
-                missingText = "Run ADB command above"
+            LauncherActionRow(
+                icon = Icons.AutoMirrored.Rounded.AddToHomeScreen,
+                title = "Home-screen shortcut",
+                subtitle = "1-tap icon that places the blur sheet behind your panel",
+                actionLabel = "Add",
+                testTag = "add_shortcut_button",
+                onAction = onAddShortcut
             )
 
-            PermissionRow(
-                title = "Usage access (detect bank exit)",
-                subtitle = if (uiState.hasUsageAccess) {
-                    "Granted · Temporary anti-kill watcher runs only inside banks"
-                } else {
-                    "Grant via ADB command or toggle manually in Settings"
-                },
-                granted = uiState.hasUsageAccess,
-                actionLabel = if (uiState.hasUsageAccess) "Done" else "Open",
-                testTag = "usage_access_button",
-                onAction = onOpenUsageAccess
+            LauncherActionRow(
+                icon = Icons.Rounded.Widgets,
+                title = "Glass home widget",
+                subtitle = "Compact button you can place anywhere on your home screen",
+                actionLabel = "Add",
+                testTag = "add_widget_button",
+                onAction = onAddWidget
             )
 
-            PermissionRow(
-                title = "Unrestricted battery (anti-kill)",
-                subtitle = if (uiState.batteryUnrestricted) {
-                    "Protected from background killing"
-                } else {
-                    "Recommended on OxygenOS/ColorOS to prevent stopping"
-                },
-                granted = uiState.batteryUnrestricted,
-                actionLabel = if (uiState.batteryUnrestricted) "Done" else "Allow",
-                testTag = "battery_opt_button",
-                onAction = onRequestBatteryUnrestricted
+            LauncherActionRow(
+                icon = Icons.Rounded.Layers,
+                title = "Quick Settings tile",
+                subtitle = "Adds a \"Blur sheet\" tile to your Control Center",
+                actionLabel = "Add",
+                testTag = "add_tile_button",
+                onAction = onAddQuickSettingsTile
             )
+        }
+    }
+}
+
+@Composable
+private fun LauncherActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    testTag: String,
+    onAction: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onAction,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .height(44.dp)
+                    .testTag(testTag)
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AutoBankPauseCard(
+private fun SheetAppearanceCard(
     uiState: CoreUiState,
-    onSetAutoOffBanks: (Boolean) -> Unit,
-    onRescanBanks: () -> Unit,
-    onRequestNotifications: () -> Unit
-) {
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AccountBalance,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Auto-Pause for Banks",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                IconButton(
-                    onClick = onRescanBanks,
-                    enabled = !uiState.scanningBanks,
-                    modifier = Modifier.testTag("rescan_banks_button")
-                ) {
-                    if (uiState.scanningBanks) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Re-scan banking apps",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSetAutoOffBanks(!uiState.autoOffBanks) }
-                    .padding(vertical = 4.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Pause automatically on open",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = when {
-                            uiState.detectedBanks.isEmpty() -> "No banking or wallet apps detected yet"
-                            uiState.fullAutoReady -> "Turns off on open, resumes automatically on exit (${uiState.detectedBanks.size} apps)"
-                            else -> "Watching ${uiState.detectedBanks.size} detected banking/wallet app(s)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = uiState.autoOffBanks,
-                    onCheckedChange = onSetAutoOffBanks,
-                    modifier = Modifier.testTag("auto_off_banks_switch")
-                )
-            }
-
-            if (uiState.detectedBanks.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    uiState.detectedBanks.forEach { bank ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                            modifier = Modifier.border(
-                                1.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                                RoundedCornerShape(10.dp)
-                            )
-                        ) {
-                            Text(
-                                text = bank.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (!uiState.notificationsGranted && uiState.autoOffBanks) {
-                OutlinedButton(
-                    onClick = onRequestNotifications,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("allow_pause_alert_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Allow pause/resume status notification")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CoreBlurCard(
-    uiState: CoreUiState,
+    onToneChange: (FrostTone) -> Unit,
     onBlurChange: (Int) -> Unit,
     onTintChange: (Int) -> Unit,
     onDimChange: (Int) -> Unit,
@@ -597,7 +612,7 @@ private fun CoreBlurCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Blur Settings",
+                        text = "Sheet Appearance",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -606,7 +621,7 @@ private fun CoreBlurCard(
                 TextButton(
                     onClick = onResetBlur,
                     modifier = Modifier
-                        .height(48.dp)
+                        .height(44.dp)
                         .testTag("reset_glass_button")
                 ) {
                     Icon(
@@ -621,10 +636,30 @@ private fun CoreBlurCard(
 
             if (!uiState.crossWindowBlurEnabled) {
                 Text(
-                    text = "System cross-window blur is currently off or unsupported on this device; tint & darkness will compensate automatically.",
+                    text = "System cross-window blur is currently off on this device. Tint & darkness automatically boost so notification icons stay legible.",
                     style = MaterialTheme.typography.bodySmall,
                     color = StatusWarn
                 )
+            }
+
+            Text(
+                text = "Sheet tone (match your panel icons)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FrostTone.entries.forEach { tone ->
+                    FilterChip(
+                        selected = uiState.tone == tone,
+                        onClick = { onToneChange(tone) },
+                        label = { Text(tone.label) },
+                        modifier = Modifier.testTag("tone_${tone.key}")
+                    )
+                }
             }
 
             CoreSlider(
@@ -655,6 +690,87 @@ private fun CoreBlurCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SafetyCard() {
+    val guarantees = listOf(
+        "No Accessibility",
+        "No Overlay",
+        "No Usage Access",
+        "No App Scanning",
+        "No Internet",
+        "No Background Service"
+    )
+
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = StatusGood
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Safe for Banking Apps",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                guarantees.forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = StatusGood.copy(alpha = 0.12f),
+                        modifier = Modifier.border(
+                            1.dp,
+                            StatusGood.copy(alpha = 0.35f),
+                            RoundedCornerShape(10.dp)
+                        )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = StatusGood,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = item,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "Uses only Android's normal EXPAND_STATUS_BAR install-time permission (no prompts). Because Android blocks automatic swipe-down detection without Accessibility, launch the frosted sheet anytime from the shortcut, widget, or Quick Settings tile.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 private fun StatusPill(label: String, color: Color) {
     Surface(
@@ -678,101 +794,6 @@ private fun StatusPill(label: String, color: Color) {
                 style = MaterialTheme.typography.labelSmall,
                 color = color
             )
-        }
-    }
-}
-
-@Composable
-private fun StatusCheckRow(
-    title: String,
-    granted: Boolean,
-    grantedText: String,
-    missingText: String
-) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-        ) {
-            Icon(
-                imageVector = if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.BatteryChargingFull,
-                contentDescription = null,
-                tint = if (granted) StatusGood else StatusWarn,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = if (granted) grantedText else missingText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (granted) StatusGood else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PermissionRow(
-    title: String,
-    subtitle: String,
-    granted: Boolean,
-    actionLabel: String,
-    testTag: String,
-    onAction: () -> Unit
-) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            Icon(
-                imageVector = if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
-                contentDescription = null,
-                tint = if (granted) StatusGood else StatusWarn,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            FilledTonalButton(
-                onClick = onAction,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag(testTag)
-            ) {
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
         }
     }
 }

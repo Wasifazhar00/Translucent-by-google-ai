@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Translucent Notify</string>
-    <string name="a11y_description">Only detects when the notification panel or Control Center opens so a non-touchable blur layer can appear behind it, and pauses itself when an auto-detected banking app opens. It does not read, store, or send any screen content.</string>
-    <string name="a11y_service_label">Translucent Notify shade detector</string>
-    <string name="tile_label">Glass blur</string>
-    <string name="detector_channel_name">Detector paused</string>
-    <string name="detector_off_title">Glass blur is paused</string>
-    <string name="detector_off_suffix">Tap to turn it back on.</string>
-    <string name="toast_detector_off">Glass blur paused</string>
-    <string name="toast_detector_on">Glass blur active</string>
-    <string name="auto_resume_channel_name">Banking app auto-resume</string>
-    <string name="auto_resume_title">Paused for %1$s</string>
-    <string name="auto_resume_text">Will turn blur back on automatically when you exit.</string>
-    <string name="auto_resume_action">Resume now</string>
+    <string name="tile_label">Blur sheet</string>
+    <string name="widget_label">Blur Sheet</string>
+    <string name="widget_title">Blur Sheet</string>
+    <string name="widget_subtitle">Tap for panel</string>
+    <string name="shortcut_notifications_short">Notifications</string>
+    <string name="shortcut_notifications_long">Blur + Notifications</string>
+    <string name="shortcut_quick_settings_short">Control Center</string>
+    <string name="shortcut_quick_settings_long">Blur + Control Center</string>
+    <string name="shortcut_sheet_short">Blur sheet</string>
+    <string name="shortcut_sheet_long">Open Blur Sheet</string>
+    <string name="sheet_hint_swipe">Swipe down to open panel · Tap to close</string>
+    <string name="sheet_hint_preview">Previewing blur sheet · Tap to close</string>
 </resources>
