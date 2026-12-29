@@ -1,7 +1,12 @@
 # Keep Android system-instantiated components and reflection-free data intact.
 -keep class com.example.MainActivity { *; }
 -keep class com.example.BackdropActivity { *; }
+-keep class com.example.ShadeAutoService { *; }
+-keep class com.example.ShellBridgeService { *; }
+-keep class com.example.IShellBridge { *; }
+-keep class com.example.IShellBridge$Stub { *; }
 -keep class com.example.BlurSheetTile { *; }
 -keep class com.example.BlurSheetWidget { *; }
+-keep class rikka.shizuku.** { *; }
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile

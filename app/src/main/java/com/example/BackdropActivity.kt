@@ -26,10 +26,12 @@ import kotlin.math.abs
  * Pure translucent frosted-glass Activity window that sits strictly below System UI so the real
  * notification panel and Control Center stay crisp, readable, and interactive.
  *
- * Uses zero risky permissions: no AccessibilityService, no SYSTEM_ALERT_WINDOW, no Usage Access.
- * When launched from a shortcut, widget, Quick Settings tile, or the app button, it renders the
- * frosted sheet, asks the system to expand the shade over it (using normal EXPAND_STATUS_BAR),
- * and closes automatically as soon as the panel is dismissed or another app opens.
+ * Supports:
+ *  - Auto mode (launched by ShadeAutoService using AccessibilityService's BAL exemption — zero
+ *    SYSTEM_ALERT_WINDOW needed). Touches pass straight through to SystemUI and the sheet
+ *    auto-closes when the panel closes or a protected app opens.
+ *  - Manual / tile / shortcut / widget mode (tries EXPAND_STATUS_BAR expand and closes on dismiss).
+ *  - Preview mode (5s auto-dismiss).
  */
 class BackdropActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
@@ -57,23 +59,29 @@ class BackdropActivity : Activity() {
     private var blurPx = 0
 
     private var isPreview = false
+    private var isAutoMode = false
     private var shadeWasOpened = false
+    private var launchedAtMs = 0L
     private var currentMode: PanelMode = PanelMode.NOTIFICATIONS
-    private var expandedAttempted = false
     private var fromTile = false
 
     private val autoDismissPreview = Runnable { hideAndFinish() }
     private val expandShadeRunnable = Runnable {
-        if (!isFinishing && !isDestroyed && !isPreview) {
-            expandedAttempted = true
+        if (!isFinishing && !isDestroyed && !isPreview && !isAutoMode) {
             ShadePanel.expand(this, currentMode)
+        }
+    }
+    private val autoCheckFocusRunnable = Runnable {
+        if (!isFinishing && !isDestroyed && isAutoMode && !shadeWasOpened) {
+            // Launching our Activity briefly collapsed the shade on this ROM; reopen it once.
+            ShadeAutoService.instance?.onBackdropCollapsedShade()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        currentInstance = this
         isOpen = true
-        notifyTile()
         choreographer = Choreographer.getInstance()
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -130,6 +138,7 @@ class BackdropActivity : Activity() {
         }
 
         applyIntent(intent)
+        notifyTile()
         animateTo(1f)
     }
 
@@ -144,29 +153,36 @@ class BackdropActivity : Activity() {
     private fun applyIntent(intent: Intent) {
         main.removeCallbacks(autoDismissPreview)
         main.removeCallbacks(expandShadeRunnable)
+        main.removeCallbacks(autoCheckFocusRunnable)
         shadeWasOpened = false
-        expandedAttempted = false
         finishWhenHidden = false
+        launchedAtMs = System.currentTimeMillis()
 
         loadPrefs()
         isPreview = intent.getBooleanExtra(EXTRA_PREVIEW, false)
+        isAutoMode = intent.getBooleanExtra(EXTRA_AUTO_MODE, false)
+        isAutoModeOpen = isAutoMode
         fromTile = intent.getBooleanExtra(EXTRA_FROM_TILE, false)
         val rawMode = intent.getStringExtra(EXTRA_PANEL_MODE)
         currentMode = if (rawMode != null) PanelMode.fromKey(rawMode) else Prefs.panelMode(this)
 
-        hintPill.text = getString(
-            if (isPreview) R.string.sheet_hint_preview else R.string.sheet_hint_swipe
-        )
-        hintPill.alpha = 1f
-        hintPill.visibility = View.VISIBLE
-
-        if (isPreview) {
-            main.postDelayed(autoDismissPreview, PREVIEW_DURATION_MS)
-        } else if (currentMode != PanelMode.MANUAL) {
-            // Give the translucent blur window time to render its first frame (and let the
-            // Quick Settings tile collapse transition settle) before expanding the panel over it.
-            val delay = if (fromTile) TILE_EXPAND_DELAY_MS else EXPAND_DELAY_MS
-            main.postDelayed(expandShadeRunnable, delay)
+        if (isAutoMode) {
+            hintPill.visibility = View.GONE
+            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+            main.postDelayed(autoCheckFocusRunnable, AUTO_REOPEN_CHECK_MS)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+            hintPill.text = getString(
+                if (isPreview) R.string.sheet_hint_preview else R.string.sheet_hint_swipe
+            )
+            hintPill.alpha = 1f
+            hintPill.visibility = View.VISIBLE
+            if (isPreview) {
+                main.postDelayed(autoDismissPreview, PREVIEW_DURATION_MS)
+            } else if (currentMode != PanelMode.MANUAL) {
+                val delay = if (fromTile) TILE_EXPAND_DELAY_MS else EXPAND_DELAY_MS
+                main.postDelayed(expandShadeRunnable, delay)
+            }
         }
     }
 
@@ -181,20 +197,25 @@ class BackdropActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if (isFinishing || isDestroyed || finishWhenHidden) return
         if (!hasFocus) {
-            // System notification panel / Control Center is now covering this sheet.
             shadeWasOpened = true
-            hintPill.animate().alpha(0f).setDuration(120).withEndAction {
-                hintPill.visibility = View.GONE
-            }.start()
+            main.removeCallbacks(autoCheckFocusRunnable)
+            if (hintPill.visibility == View.VISIBLE) {
+                hintPill.animate().alpha(0f).setDuration(120).withEndAction {
+                    hintPill.visibility = View.GONE
+                }.start()
+            }
         } else if (shadeWasOpened && !isPreview) {
-            // User dismissed the panel — smoothly remove the frosted sheet behind it.
+            if (isAutoMode) {
+                ShadeAutoService.instance?.onBackdropUserClosed()
+            }
+            hideAndFinish()
+        } else if (isAutoMode && System.currentTimeMillis() - launchedAtMs > AUTO_STALE_FOCUS_MS) {
             hideAndFinish()
         }
     }
 
     override fun onStop() {
         super.onStop()
-        // Never leave the translucent sheet lingering if the user launches an app from a notification.
         if (!isChangingConfigurations && !isFinishing) {
             finish()
         }
@@ -273,6 +294,7 @@ class BackdropActivity : Activity() {
         if (isFinishing || isDestroyed || finishWhenHidden) return
         main.removeCallbacks(autoDismissPreview)
         main.removeCallbacks(expandShadeRunnable)
+        main.removeCallbacks(autoCheckFocusRunnable)
         finishWhenHidden = true
         hintPill.animate().alpha(0f).setDuration(90).start()
         animateTo(0f)
@@ -323,8 +345,10 @@ class BackdropActivity : Activity() {
     override fun finish() {
         stopAnim()
         main.removeCallbacksAndMessages(null)
-        if (isOpen) {
+        if (currentInstance === this) currentInstance = null
+        if (isOpen || isAutoModeOpen) {
             isOpen = false
+            isAutoModeOpen = false
             notifyTile()
         }
         super.finish()
@@ -339,8 +363,10 @@ class BackdropActivity : Activity() {
             windowManager.removeCrossWindowBlurEnabledListener(listener)
         }
         blurListener = null
-        if (isOpen) {
+        if (currentInstance === this) currentInstance = null
+        if (isOpen || isAutoModeOpen) {
             isOpen = false
+            isAutoModeOpen = false
             notifyTile()
         }
         super.onDestroy()
@@ -351,20 +377,40 @@ class BackdropActivity : Activity() {
         const val EXTRA_PANEL_MODE = "panel_mode"
         const val EXTRA_PREVIEW = "preview"
         const val EXTRA_FROM_TILE = "from_tile"
+        const val EXTRA_AUTO_MODE = "auto_mode"
 
         private const val EXPAND_DELAY_MS = 100L
         private const val TILE_EXPAND_DELAY_MS = 220L
+        private const val AUTO_REOPEN_CHECK_MS = 220L
+        private const val AUTO_STALE_FOCUS_MS = 900L
         private const val PREVIEW_DURATION_MS = 5000L
+
+        @Volatile
+        private var currentInstance: BackdropActivity? = null
 
         @Volatile
         var isOpen: Boolean = false
             private set
 
+        @Volatile
+        var isAutoModeOpen: Boolean = false
+            private set
+
+        fun dismissNow() {
+            val inst = currentInstance ?: return
+            inst.runOnUiThread {
+                if (!inst.isFinishing && !inst.isDestroyed) {
+                    inst.finish()
+                }
+            }
+        }
+
         fun createIntent(
             context: Context,
             mode: PanelMode? = null,
             preview: Boolean = false,
-            fromTile: Boolean = false
+            fromTile: Boolean = false,
+            autoMode: Boolean = false
         ): Intent = Intent(context, BackdropActivity::class.java).apply {
             action = ACTION_OPEN_BLUR_SHEET
             addFlags(
@@ -375,6 +421,7 @@ class BackdropActivity : Activity() {
             if (mode != null) putExtra(EXTRA_PANEL_MODE, mode.key)
             if (preview) putExtra(EXTRA_PREVIEW, true)
             if (fromTile) putExtra(EXTRA_FROM_TILE, true)
+            if (autoMode) putExtra(EXTRA_AUTO_MODE, true)
         }
     }
 }

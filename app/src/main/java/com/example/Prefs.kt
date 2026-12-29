@@ -26,6 +26,22 @@ enum class PanelMode(val key: String, val label: String) {
     }
 }
 
+/**
+ * Native SystemUI blur levels supported on OxygenOS / ColorOS / Realme UI via
+ * `debug.systemui.gaussblur_level` (plus `system_material_blur_enable` for levels 1 & 2).
+ */
+enum class NativeBlurMode(val level: Int, val label: String, val description: String) {
+    LIVE_GLASS(1, "Live Glass (1)", "Flagship real-time Gaussian blur behind panel"),
+    FROSTED(2, "Frosted (2)", "Balanced blur with slightly lighter GPU load"),
+    SOLID_DARK(3, "Solid Dark (3)", "High-contrast dark cards — maximum icon clarity"),
+    STOCK(-1, "Stock", "Restore default system panel appearance");
+
+    companion object {
+        fun fromLevel(level: Int): NativeBlurMode =
+            entries.firstOrNull { it.level == level } ?: STOCK
+    }
+}
+
 object Prefs {
     const val DEFAULT_BLUR = 50
     const val DEFAULT_TINT = 42
@@ -38,6 +54,13 @@ object Prefs {
     private const val KEY_DIM = "dim"
     private const val KEY_TONE = "tone"
     private const val KEY_PANEL_MODE = "panelMode"
+    private const val KEY_NATIVE_BLUR = "nativeBlurLevel"
+    private const val KEY_AUTO_PAUSE = "autoPauseApps"
+    private const val KEY_SHIZUKU_RESUME = "shizukuAutoResume"
+    private const val KEY_PROTECTED_PKGS = "protectedPackages"
+    private const val KEY_PROTECTED_INIT = "protectedPackagesInitialized"
+    private const val KEY_PAUSED_PKG = "pausedAppPkg"
+    private const val KEY_PAUSED_LABEL = "pausedAppLabel"
 
     private fun sp(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -58,6 +81,56 @@ object Prefs {
 
     fun setPanelMode(c: Context, mode: PanelMode) =
         sp(c).edit().putString(KEY_PANEL_MODE, mode.key).apply()
+
+    fun nativeBlurMode(c: Context): NativeBlurMode =
+        NativeBlurMode.fromLevel(sp(c).getInt(KEY_NATIVE_BLUR, NativeBlurMode.LIVE_GLASS.level))
+
+    fun setNativeBlurMode(c: Context, mode: NativeBlurMode) =
+        sp(c).edit().putInt(KEY_NATIVE_BLUR, mode.level).apply()
+
+    fun autoPauseEnabled(c: Context): Boolean = sp(c).getBoolean(KEY_AUTO_PAUSE, true)
+    fun setAutoPauseEnabled(c: Context, enabled: Boolean) =
+        sp(c).edit().putBoolean(KEY_AUTO_PAUSE, enabled).apply()
+
+    fun shizukuAutoResume(c: Context): Boolean = sp(c).getBoolean(KEY_SHIZUKU_RESUME, true)
+    fun setShizukuAutoResume(c: Context, enabled: Boolean) =
+        sp(c).edit().putBoolean(KEY_SHIZUKU_RESUME, enabled).apply()
+
+    fun protectedPackages(c: Context): Set<String> {
+        val prefs = sp(c)
+        if (!prefs.getBoolean(KEY_PROTECTED_INIT, false)) {
+            return ProtectedApps.DEFAULT_PACKAGES
+        }
+        return prefs.getStringSet(KEY_PROTECTED_PKGS, emptySet())
+            .orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+
+    fun setProtectedPackages(c: Context, packages: Set<String>) {
+        sp(c).edit()
+            .putBoolean(KEY_PROTECTED_INIT, true)
+            .putStringSet(KEY_PROTECTED_PKGS, packages.map { it.trim() }.filter { it.isNotEmpty() }.toSet())
+            .apply()
+    }
+
+    fun pausedAppPkg(c: Context): String? = sp(c).getString(KEY_PAUSED_PKG, null)
+    fun pausedAppLabel(c: Context): String? = sp(c).getString(KEY_PAUSED_LABEL, null)
+
+    fun setPausedApp(c: Context, pkg: String, label: String) {
+        sp(c).edit()
+            .putString(KEY_PAUSED_PKG, pkg)
+            .putString(KEY_PAUSED_LABEL, label)
+            .commit()
+    }
+
+    fun clearPausedApp(c: Context) {
+        sp(c).edit()
+            .remove(KEY_PAUSED_PKG)
+            .remove(KEY_PAUSED_LABEL)
+            .commit()
+    }
 
     fun reset(c: Context) {
         sp(c).edit()

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Translucent Notify</string>
+    <string name="a11y_service_label">Translucent Notify auto-sheet</string>
+    <string name="a11y_description">Detects when System UI opens the notification panel or Control Center so a frosted sheet appears behind it automatically, and pauses itself when your selected banking apps open. Cannot read screen text, passwords, or notifications.</string>
     <string name="tile_label">Blur sheet</string>
     <string name="widget_label">Blur Sheet</string>
     <string name="widget_title">Blur Sheet</string>
@@ -13,4 +15,8 @@
     <string name="shortcut_sheet_long">Open Blur Sheet</string>
     <string name="sheet_hint_swipe">Swipe down to open panel · Tap to close</string>
     <string name="sheet_hint_preview">Previewing blur sheet · Tap to close</string>
+    <string name="toast_auto_paused">Auto-sheet paused</string>
+    <string name="toast_auto_resumed">Auto-sheet resumed</string>
+    <string name="toast_native_applied">Applied %1$s</string>
+    <string name="toast_shizuku_failed">Shizuku command failed</string>
 </resources>

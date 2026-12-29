@@ -1,11 +1,8 @@
 package com.example
 
-import android.app.StatusBarManager
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.drawable.Icon
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,9 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.pm.ShortcutInfoCompat
-import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,6 +41,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ShizukuEngine.init()
         enableEdgeToEdge()
         setContent {
             TranslucentNotifyTheme {
@@ -94,6 +89,52 @@ private fun TranslucentNotifyApp(viewModel: CoreViewModel) {
         ) {
             CoreScreen(
                 uiState = uiState,
+                onSelectNativeMode = viewModel::setNativeBlurMode,
+                onApplyNativeBlur = {
+                    viewModel.applyNativeBlur(::showMessage)
+                },
+                onRequestShizuku = {
+                    if (!ShizukuEngine.requestPermission()) {
+                        showMessage("Start Shizuku first, or use the ADB command below.")
+                    }
+                },
+                onCopyAdbCommand = { cmd ->
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("adb_command", cmd))
+                    showMessage("ADB command copied to clipboard.")
+                },
+                onEnableAutoDetector = {
+                    if (ShizukuEngine.isReady()) {
+                        viewModel.toggleShadeAutoViaShizuku(true) { ok ->
+                            if (ok) {
+                                showMessage("Auto-sheet enabled via Shizuku.")
+                            } else {
+                                ShadeAutoService.openAccessibilitySettings(context)
+                            }
+                        }
+                    } else {
+                        ShadeAutoService.openAccessibilitySettings(context)
+                    }
+                },
+                onDisableAutoDetector = {
+                    if (ShizukuEngine.isReady()) {
+                        viewModel.toggleShadeAutoViaShizuku(false) {
+                            showMessage("Auto-sheet paused.")
+                        }
+                    } else {
+                        ShadeAutoService.instance?.disableSelf()
+                        viewModel.refreshAll()
+                        showMessage("Auto-sheet paused.")
+                    }
+                },
+                onSetAutoPause = viewModel::setAutoPauseEnabled,
+                onSetShizukuAutoResume = viewModel::setShizukuAutoResume,
+                onToggleProtectedPackage = viewModel::toggleProtectedPackage,
+                onAddCustomPackage = { raw ->
+                    val ok = viewModel.addCustomProtectedPackage(raw)
+                    if (ok) showMessage("Added protected app.")
+                    ok
+                },
                 onOpenBlurSheet = {
                     val intent = BackdropActivity.createIntent(
                         context = context,
@@ -119,96 +160,10 @@ private fun TranslucentNotifyApp(viewModel: CoreViewModel) {
                 onPanelModeChange = viewModel::setPanelMode,
                 onResetBlur = {
                     viewModel.resetBlur()
-                    showMessage("Reset sheet appearance to defaults.")
-                },
-                onAddShortcut = {
-                    pinHomeShortcut(context, uiState.panelMode, ::showMessage)
-                },
-                onAddWidget = {
-                    pinHomeWidget(context, ::showMessage)
-                },
-                onAddQuickSettingsTile = {
-                    requestQuickSettingsTile(context, ::showMessage)
+                    showMessage("Reset fallback sheet defaults.")
                 },
                 modifier = Modifier.widthIn(max = 640.dp)
             )
         }
     }
-}
-
-private fun pinHomeShortcut(
-    context: Context,
-    mode: PanelMode,
-    onResult: (String) -> Unit
-) {
-    if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
-        onResult("Long-press the app icon to drag a shortcut to your home screen.")
-        return
-    }
-    val shortcut = ShortcutInfoCompat.Builder(context, "blur_sheet_${mode.key}")
-        .setShortLabel(context.getString(R.string.shortcut_sheet_short))
-        .setLongLabel(context.getString(R.string.shortcut_sheet_long))
-        .setIcon(IconCompat.createWithResource(context, R.drawable.ic_tile))
-        .setIntent(BackdropActivity.createIntent(context, mode = mode))
-        .build()
-
-    val requested = runCatching {
-        ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
-    }.getOrDefault(false)
-
-    onResult(
-        if (requested) "Confirm on your home screen to add the shortcut."
-        else "Long-press the app icon to drag a shortcut to your home screen."
-    )
-}
-
-private fun pinHomeWidget(
-    context: Context,
-    onResult: (String) -> Unit
-) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-        onResult("Add the Blur Sheet widget from your launcher's widget picker.")
-        return
-    }
-    val manager = AppWidgetManager.getInstance(context)
-    if (!manager.isRequestPinAppWidgetSupported) {
-        onResult("Add the Blur Sheet widget from your launcher's widget picker.")
-        return
-    }
-    val provider = ComponentName(context, BlurSheetWidget::class.java)
-    val requested = runCatching {
-        manager.requestPinAppWidget(provider, null, null)
-    }.getOrDefault(false)
-    onResult(
-        if (requested) "Confirm on your home screen to add the Blur Sheet widget."
-        else "Add the Blur Sheet widget from your launcher's widget picker."
-    )
-}
-
-private fun requestQuickSettingsTile(
-    context: Context,
-    onResult: (String) -> Unit
-) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val statusBar = context.getSystemService(StatusBarManager::class.java)
-        if (statusBar != null) {
-            statusBar.requestAddTileService(
-                ComponentName(context, BlurSheetTile::class.java),
-                context.getString(R.string.tile_label),
-                Icon.createWithResource(context, R.drawable.ic_tile),
-                context.mainExecutor
-            ) { code ->
-                when (code) {
-                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
-                        onResult("Blur sheet tile added to Quick Settings.")
-                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
-                        onResult("Blur sheet tile is already in Quick Settings.")
-                    else ->
-                        onResult("Edit Quick Settings to add the \"Blur sheet\" tile.")
-                }
-            }
-            return
-        }
-    }
-    onResult("Pull down Quick Settings, tap Edit, and add the \"Blur sheet\" tile.")
 }

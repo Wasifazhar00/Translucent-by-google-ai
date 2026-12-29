@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Normal (install-time, non-risky) permission to open the system notification shade
-         over our translucent blur sheet when launched from a shortcut, widget, or tile. -->
+    <!-- Normal (install-time, non-risky) permission used only as fallback to expand the shade. -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
     <application
@@ -30,8 +29,7 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Pure translucent frosted sheet drawn strictly below System UI.
-             Exported so pinned/static launcher shortcuts and widgets can open it directly. -->
+        <!-- Pure translucent frosted sheet drawn strictly below System UI. -->
         <activity
             android:name=".BackdropActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
@@ -41,6 +39,30 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Backdrop" />
+
+        <!-- Optional single-permission automatic detector (NO overlay, NO usage access,
+             NO canRetrieveWindowContent). Auto-pauses itself when protected banking apps open. -->
+        <service
+            android:name=".ShadeAutoService"
+            android:exported="true"
+            android:label="@string/a11y_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- Shizuku binder provider for optional Native SystemUI Blur and auto-resume engine. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <service
             android:name=".BlurSheetTile"

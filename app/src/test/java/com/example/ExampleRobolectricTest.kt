@@ -1,12 +1,12 @@
 package com.example
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,48 +43,86 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `prefs stores and resets blur sheet settings`() {
+    fun `prefs stores native blur mode and protected apps`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        Prefs.setBlur(context, 75)
-        Prefs.setTint(context, 50)
-        Prefs.setDim(context, 30)
-        Prefs.setTone(context, FrostTone.LIGHT)
-        Prefs.setPanelMode(context, PanelMode.QUICK_SETTINGS)
+        Prefs.setNativeBlurMode(context, NativeBlurMode.SOLID_DARK)
+        assertEquals(NativeBlurMode.SOLID_DARK, Prefs.nativeBlurMode(context))
 
-        assertEquals(75, Prefs.blur(context))
-        assertEquals(50, Prefs.tint(context))
-        assertEquals(30, Prefs.dim(context))
-        assertEquals(FrostTone.LIGHT, Prefs.tone(context))
-        assertEquals(PanelMode.QUICK_SETTINGS, Prefs.panelMode(context))
+        Prefs.setAutoPauseEnabled(context, false)
+        assertFalse(Prefs.autoPauseEnabled(context))
+        Prefs.setAutoPauseEnabled(context, true)
+        assertTrue(Prefs.autoPauseEnabled(context))
 
-        Prefs.reset(context)
-        assertEquals(Prefs.DEFAULT_BLUR, Prefs.blur(context))
-        assertEquals(Prefs.DEFAULT_TINT, Prefs.tint(context))
-        assertEquals(Prefs.DEFAULT_DIM, Prefs.dim(context))
-        assertEquals(FrostTone.DARK, Prefs.tone(context))
-        // Panel mode stays preserved across appearance resets.
-        assertEquals(PanelMode.QUICK_SETTINGS, Prefs.panelMode(context))
+        Prefs.setProtectedPackages(context, setOf("invo8.meezan.mb", "com.example.custombank"))
+        assertEquals(setOf("invo8.meezan.mb", "com.example.custombank"), Prefs.protectedPackages(context))
+
+        Prefs.setPausedApp(context, "invo8.meezan.mb", "Meezan Bank")
+        assertEquals("invo8.meezan.mb", Prefs.pausedAppPkg(context))
+        assertEquals("Meezan Bank", Prefs.pausedAppLabel(context))
+        Prefs.clearPausedApp(context)
+        assertNull(Prefs.pausedAppPkg(context))
     }
 
     @Test
-    fun `backdrop intent configures mode and preview flags`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val qsIntent = BackdropActivity.createIntent(
-            context = context,
-            mode = PanelMode.QUICK_SETTINGS,
-            fromTile = true
+    fun `protected apps parses dumpsys foreground package and validates names`() {
+        assertTrue(ProtectedApps.isValidPackageName("invo8.meezan.mb"))
+        assertFalse(ProtectedApps.isValidPackageName("bad;rm -rf /"))
+        assertFalse(ProtectedApps.isValidPackageName("singleword"))
+
+        val activityDump = """
+            topResumedActivity=ActivityRecord{12ab34 u0 invo8.meezan.mb/.ui.SplashActivity t42}
+        """.trimIndent()
+        assertEquals("invo8.meezan.mb", ProtectedApps.extractForegroundPackage(activityDump))
+
+        val windowDump = """
+            mCurrentFocus=Window{a1b2c3 u0 com.android.launcher/.Launcher}
+        """.trimIndent()
+        assertEquals("com.android.launcher", ProtectedApps.extractForegroundPackage(windowDump))
+        assertNull(ProtectedApps.extractForegroundPackage("no focus info here"))
+    }
+
+    @Test
+    fun `shade classifier distinguishes shade from non-shade system ui windows`() {
+        assertEquals(
+            ShadeAutoService.Companion.PanelEvent.SHADE,
+            ShadeAutoService.classifySystemUiEvent("com.android.systemui.shade.NotificationShadeWindowView", "")
         )
-        assertEquals(BackdropActivity.ACTION_OPEN_BLUR_SHEET, qsIntent.action)
-        assertEquals(PanelMode.QUICK_SETTINGS.key, qsIntent.getStringExtra(BackdropActivity.EXTRA_PANEL_MODE))
-        assertTrue(qsIntent.getBooleanExtra(BackdropActivity.EXTRA_FROM_TILE, false))
-        assertFalse(qsIntent.getBooleanExtra(BackdropActivity.EXTRA_PREVIEW, false))
-
-        val previewIntent = BackdropActivity.createIntent(context = context, preview = true)
-        assertTrue(previewIntent.getBooleanExtra(BackdropActivity.EXTRA_PREVIEW, false))
+        assertEquals(
+            ShadeAutoService.Companion.PanelEvent.SHADE,
+            ShadeAutoService.classifySystemUiEvent("android.widget.FrameLayout", "Control Center")
+        )
+        assertEquals(
+            ShadeAutoService.Companion.PanelEvent.NOT_SHADE,
+            ShadeAutoService.classifySystemUiEvent("com.android.systemui.volume.VolumeDialogImpl", "")
+        )
+        assertEquals(
+            ShadeAutoService.Companion.PanelEvent.NOT_SHADE,
+            ShadeAutoService.classifySystemUiEvent("com.android.systemui.keyguard.KeyguardBouncer", "")
+        )
+        assertEquals(
+            ShadeAutoService.Companion.PanelEvent.NOT_SHADE,
+            ShadeAutoService.classifySystemUiEvent("com.android.systemui.biometrics.AuthContainerView", "")
+        )
     }
 
     @Test
-    fun `manifest declares no risky permissions or accessibility services`() {
+    fun `shizuku adb commands match native blur levels`() {
+        assertTrue(ShizukuEngine.adbCommandFor(NativeBlurMode.LIVE_GLASS).contains("gaussblur_level 1"))
+        assertTrue(ShizukuEngine.adbCommandFor(NativeBlurMode.FROSTED).contains("gaussblur_level 2"))
+        assertTrue(ShizukuEngine.adbCommandFor(NativeBlurMode.SOLID_DARK).contains("gaussblur_level 3"))
+        assertTrue(ShizukuEngine.adbCommandFor(NativeBlurMode.STOCK).contains("gaussblur_level -1"))
+    }
+
+    @Test
+    fun `backdrop intent configures auto mode and preview flags`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val autoIntent = BackdropActivity.createIntent(context = context, autoMode = true)
+        assertTrue(autoIntent.getBooleanExtra(BackdropActivity.EXTRA_AUTO_MODE, false))
+        assertFalse(autoIntent.getBooleanExtra(BackdropActivity.EXTRA_PREVIEW, false))
+    }
+
+    @Test
+    fun `manifest keeps minimal permission footprint`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val pm = context.packageManager
         val pkgInfo = pm.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
@@ -102,17 +140,11 @@ class ExampleRobolectricTest {
             "android.permission.INTERNET"
         )
         forbidden.forEach { perm ->
-            assertFalse("Risky permission should not be declared: $perm", perm in requested)
+            assertFalse("Risky permission must not be declared: $perm", perm in requested)
         }
         assertTrue(
             "Expected normal EXPAND_STATUS_BAR permission",
             "android.permission.EXPAND_STATUS_BAR" in requested
         )
-
-        val a11yServices = pm.queryIntentServices(
-            Intent("android.accessibilityservice.AccessibilityService").setPackage(context.packageName),
-            0
-        )
-        assertTrue("App must not declare any AccessibilityService", a11yServices.isEmpty())
     }
 }
